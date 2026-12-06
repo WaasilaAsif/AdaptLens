@@ -13,6 +13,16 @@ export default defineConfig({
       input: {
         onboarding: 'src/onboarding/index.html',
       },
+      // Stable file names (no content hashes). Chrome keeps the content-script
+      // loader of the *installed* build in memory until the extension is
+      // reloaded. With hashed names, every rebuild deleted the chunk that old
+      // loader imports, so every page failed with "Failed to fetch dynamically
+      // imported module". Hashes only help HTTP caching, which extensions do not use.
+      output: {
+        entryFileNames: 'assets/[name].js',
+        chunkFileNames: 'assets/[name].js',
+        assetFileNames: 'assets/[name][extname]',
+      },
     },
   },
   server: {

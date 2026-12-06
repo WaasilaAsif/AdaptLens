@@ -51,3 +51,21 @@ button.secondary {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Popup layout */
+.popup { width: 340px; padding: 12px 16px 16px; }
+.popup h1 { font-size: 1.25rem; margin: 0 0 4px; }
+.popup p { margin: 4px 0; }
+.notice { border-left: 4px solid var(--focus); padding: 4px 8px; }
+.interventions { list-style: none; padding: 0; margin: 12px 0; }
+.interventions > li { border-top: 1px solid var(--border); padding: 8px 0; }
+.row { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.toggle { min-width: 4rem; background: transparent; color: var(--accent); }
+.toggle.on { background: var(--accent); color: var(--accent-fg); }
+.toggle:disabled { opacity: 0.6; cursor: not-allowed; }
+.options { display: grid; gap: 6px; margin-top: 6px; font-size: 0.9rem; }
+.options label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.options label.check { justify-content: flex-start; }
+select { font: inherit; padding: 2px 4px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.85rem; }
+.hint { font-size: 0.85rem; }

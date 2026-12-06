@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="data:,">
 <title>SPA sample — Notes on Sleep</title>
 <style>
   body { font-family: Verdana, sans-serif; margin: 0; }
@@ -9,6 +10,7 @@
   nav button { margin-right: 8px; }
   #app { padding: 16px; max-width: 900px; }
   .meta { color: #555; font-size: 12px; }
+  .ad { background: #fff3cd; border: 2px dashed #e0a800; padding: 12px; margin: 12px 0; }
 </style>
 </head>
 <body>
@@ -54,6 +56,11 @@
       p.textContent = text;
       app.appendChild(p);
     }
+    // A re-rendered ad: focus mode has to hide it again after every render.
+    const ad = document.createElement('div');
+    ad.className = 'ad';
+    ad.textContent = 'Sample advert: sleep tracker sale';
+    app.appendChild(ad);
     const meta = document.createElement('p');
     meta.className = 'meta';
     meta.textContent = 'Render #' + renders + ' at ' + new Date().toLocaleTimeString();

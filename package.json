@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit",
+    "build:dev": "vite build --mode development",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:e2e": "vite build && playwright test",
-    "samples": "node scripts/serve-samples.mjs"
+    "samples": "node scripts/serve-samples.mjs",
+    "check:undo": "vite build && playwright test tests/e2e/undo-check.spec.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
@@ -19,10 +21,14 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource/opendyslexic": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

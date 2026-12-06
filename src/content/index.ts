@@ -1,16 +1,92 @@
-// Content script entry. Wires sensing → engine → interventions (from M2 on).
-// It runs on every page from install, but stays inert until the user has
-// given consent in onboarding, so nothing is observed before that.
-import { sendToBackground } from '../shared/messages';
-import { getSettings, onSettingsChanged } from '../shared/storage';
+// Content script entry. Wires sensing → engine → interventions (sensing and the
+// engine arrive in M3–M5). It runs on every page from install, but stays inert
+// until the user has given consent in onboarding, so nothing happens before that.
+import { isTabMessage, sendToBackground, type TabMessage, type TabResponseFor } from '../shared/messages';
+import {
+  getAdaptations,
+  getSettings,
+  onAdaptationsChanged,
+  onSettingsChanged,
+  setAdaptation,
+} from '../shared/storage';
+import { isPerTab, type InterventionId } from '../shared/types';
+import { onInterventionsChanged } from './interventions/contract';
+import { startObserver, stopObserver } from './interventions/observer';
+import {
+  activeIds,
+  getInterventionState,
+  refreshActive,
+  syncWithSaved,
+  toggleIntervention,
+} from './interventions/registry';
 
 let started = false;
+
+function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type']] {
+  switch (message.type) {
+    case 'PING_CONTENT':
+      return { ok: true };
+    case 'GET_INTERVENTIONS':
+      return getInterventionState();
+    case 'TOGGLE_INTERVENTION': {
+      const result = toggleIntervention(message.id, message.on, message.options);
+      afterInterventionsChanged();
+      return { ...getInterventionState(), ok: result.ok, reason: result.ok ? undefined : result.reason };
+    }
+  }
+}
+
+/**
+ * Called when an intervention switched itself off on this page (focus timer ran
+ * out, Stop button, reader view closed). Shared ones are removed from the saved
+ * adaptations so every other tab switches them off too.
+ */
+function onEndedHere(endedId?: InterventionId): void {
+  if (endedId !== undefined && !isPerTab(endedId)) {
+    setAdaptation(endedId, null).catch((error: unknown) =>
+      console.error('AdaptLens: could not save that an adaptation ended', error),
+    );
+  }
+  afterInterventionsChanged();
+}
+
+/** Keeps the badge count and the SPA observer in step with what is active. */
+function afterInterventionsChanged(): void {
+  const count = activeIds().length;
+  // The observer only runs while something is applied, so idle pages pay nothing.
+  if (count > 0) startObserver(refreshActive);
+  else stopObserver();
+  sendToBackground({ type: 'SET_BADGE', count }).catch(() => {
+    // The service worker may be restarting; the badge catches up on the next change.
+  });
+}
 
 async function start(): Promise<void> {
   if (started) return;
   started = true;
-  console.info('AdaptLens active');
+
+  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    if (!isTabMessage(message)) return false;
+    sendResponse(handleTabMessage(message));
+    return false;
+  });
+  // Interventions that end themselves (reader view Close, focus timer) report here.
+  onInterventionsChanged(onEndedHere);
+
+  // Sent first: the service worker clears the badge on CONTENT_READY, and the
+  // sync below sets the right count afterwards.
   await sendToBackground({ type: 'CONTENT_READY', url: location.href });
+
+  // Adaptations switched on in the popup apply to every tab, including ones
+  // opened later, so the user does not have to switch them on again per tab.
+  syncWithSaved(await getAdaptations());
+  afterInterventionsChanged();
+  onAdaptationsChanged((saved) => {
+    syncWithSaved(saved);
+    afterInterventionsChanged();
+  });
+
+  console.info('AdaptLens active');
 }
 
 async function main(): Promise<void> {
@@ -19,6 +95,9 @@ async function main(): Promise<void> {
     await start();
     return;
   }
+  // Positive sign of life for tests and debugging: the script loaded and is
+  // deliberately waiting (a crash would log an error instead of this line).
+  console.info('AdaptLens loaded, waiting for consent');
   // Pages already open during onboarding start as soon as consent is given.
   const unsubscribe = onSettingsChanged((next) => {
     if (!next.consented) return;

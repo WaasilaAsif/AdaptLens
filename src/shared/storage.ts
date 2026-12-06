@@ -1,5 +1,5 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
-import type { Settings, StorageShape } from './types';
+import type { InterventionId, InterventionOptions, Settings, StorageShape } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const DEFAULTS: StorageShape = {
   settings: DEFAULT_SETTINGS,
+  adaptations: {},
 };
 
 /** Reads one key, falling back to its default when nothing is stored yet. */
@@ -56,6 +57,37 @@ export function onSettingsChanged(listener: (settings: Settings) => void): () =>
     const change = changes.settings;
     if (area !== 'local' || change === undefined) return;
     listener({ ...DEFAULT_SETTINGS, ...(change.newValue as Partial<Settings> | undefined) });
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Adaptations shared by all tabs. Every content script listens for changes,
+// so switching one on in the popup applies it to every open tab at once.
+
+export async function getAdaptations(): Promise<Partial<InterventionOptions>> {
+  return getItem('adaptations');
+}
+
+/** Saves one adaptation as on (with its options) or removes it when options is null. */
+export async function setAdaptation<K extends InterventionId>(
+  id: K,
+  options: InterventionOptions[K] | null,
+): Promise<void> {
+  const next = { ...(await getAdaptations()) };
+  if (options === null) delete next[id];
+  else next[id] = options;
+  await setItem('adaptations', next);
+}
+
+export function onAdaptationsChanged(
+  listener: (adaptations: Partial<InterventionOptions>) => void,
+): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.adaptations;
+    if (area !== 'local' || change === undefined) return;
+    listener((change.newValue as Partial<InterventionOptions> | undefined) ?? {});
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);

@@ -1,5 +1,9 @@
 // Typed messages between the content script, extension pages and the service worker.
 // Every message has a `type`; ResponseFor maps each type to what the receiver replies.
+import { INTERVENTION_IDS, type InterventionId, type InterventionState } from './types';
+
+// ---------------------------------------------------------------------------
+// Messages handled by the service worker (sent with chrome.runtime.sendMessage).
 
 export type Message =
   | { type: 'PING' }
@@ -18,7 +22,7 @@ const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BAD
 
 /**
  * Runtime check before trusting a message. chrome.runtime messages are typed `any`,
- * so the service worker validates the shape instead of assuming it.
+ * so the receiver validates the shape instead of assuming it.
  */
 export function isMessage(value: unknown): value is Message {
   if (typeof value !== 'object' || value === null) return false;
@@ -42,4 +46,59 @@ export async function sendToBackground<M extends Message>(
   message: M,
 ): Promise<ResponseFor[M['type']]> {
   return (await chrome.runtime.sendMessage(message)) as ResponseFor[M['type']];
+}
+
+// ---------------------------------------------------------------------------
+// Messages handled by the content script in one tab (sent with chrome.tabs.sendMessage).
+
+export type TabMessage =
+  /** "Is the content script running on this tab?" No reply means it is not. */
+  | { type: 'PING_CONTENT' }
+  | { type: 'GET_INTERVENTIONS' }
+  | {
+      type: 'TOGGLE_INTERVENTION';
+      id: InterventionId;
+      on: boolean;
+      /** Only the fields to change; the content script fills in the rest. */
+      options?: Record<string, unknown>;
+    };
+
+export type TabMessageType = TabMessage['type'];
+
+export type TabResponseFor = {
+  PING_CONTENT: { ok: true };
+  GET_INTERVENTIONS: InterventionState;
+  TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
+};
+
+export function isInterventionId(value: unknown): value is InterventionId {
+  return INTERVENTION_IDS.includes(value as InterventionId);
+}
+
+export function isTabMessage(value: unknown): value is TabMessage {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+
+  switch (candidate.type) {
+    case 'PING_CONTENT':
+    case 'GET_INTERVENTIONS':
+      return true;
+    case 'TOGGLE_INTERVENTION':
+      return (
+        isInterventionId(candidate.id) &&
+        typeof candidate.on === 'boolean' &&
+        (candidate.options === undefined ||
+          (typeof candidate.options === 'object' && candidate.options !== null))
+      );
+    default:
+      return false;
+  }
+}
+
+/** Sends a message to the content script in one tab and returns its typed reply. */
+export async function sendToTab<M extends TabMessage>(
+  tabId: number,
+  message: M,
+): Promise<TabResponseFor[M['type']]> {
+  return (await chrome.tabs.sendMessage(tabId, message)) as TabResponseFor[M['type']];
 }

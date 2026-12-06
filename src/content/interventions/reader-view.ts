@@ -1,2 +1,191 @@
-// M2: Readability-based reader view shown in a shadow-root overlay.
-export {};
+// Reader view: Mozilla Readability extracts the article from a *copy* of the page
+// (Readability modifies the document it reads), and the result is shown in a
+// full-screen dialog inside a shadow root. The page underneath is untouched.
+import { Readability } from '@mozilla/readability';
+import type { NoOptions } from '../../shared/types';
+import { notifyInterventionsChanged, type Intervention } from './contract';
+import {
+  clearRootFlag,
+  ensureShadowRoot,
+  ensureStyle,
+  getShadowHost,
+  removeShadowHost,
+  removeStyle,
+  setRootFlag,
+} from './dom';
+import { registerFonts } from './fonts';
+
+const KEY = 'reader';
+const HOST = 'reader-view';
+
+/** Stops the page behind the dialog from scrolling. */
+const PAGE_CSS = 'html[data-adaptlens-reader] { overflow: hidden !important; }';
+
+const DIALOG_CSS = `
+.backdrop { position: fixed; inset: 0; z-index: 2147483647; overflow-y: auto;
+  background: #faf7f0; color: #1f1f1f; }
+.dialog { max-width: 68ch; margin: 0 auto; padding: 24px 20px 64px;
+  font: 20px/1.7 "AdaptLens Atkinson Hyperlegible", Verdana, sans-serif; }
+.dialog:focus { outline: none; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  font-size: 15px; border-bottom: 1px solid #c9c4b8; padding-bottom: 12px; margin-bottom: 24px; }
+.label { margin: 0; color: #4a4a55; }
+button { font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid #1a4fa0; background: #1a4fa0; color: #ffffff; }
+:focus-visible { outline: 3px solid #b3261e; outline-offset: 2px; }
+h1 { font-size: 1.6em; line-height: 1.25; margin: 0 0 8px; }
+.byline { color: #4a4a55; margin: 0 0 24px; }
+a { color: #1a4fa0; }
+img, video, figure { max-width: 100%; height: auto; }
+pre { white-space: pre-wrap; }`;
+
+/** Tags that must not come along from the page into our dialog. */
+const UNSAFE_TAGS = 'script, style, link, meta, iframe, frame, object, embed, form, noscript, template';
+
+interface Article {
+  title: string;
+  byline: string | null;
+  content: string;
+}
+
+let previousFocus: Element | null = null;
+let listeners: AbortController | null = null;
+
+/** Runs Readability on a copy of the document. Exported for unit tests. */
+export function extractArticle(doc: Document): Article | null {
+  const copy = doc.cloneNode(true) as Document;
+  const result = new Readability(copy).parse();
+  if (result === null || !result.content || (result.textContent ?? '').trim().length < 200) return null;
+  return { title: result.title || doc.title, byline: result.byline ?? null, content: result.content };
+}
+
+/**
+ * Parses the extracted HTML in an inert document (nothing runs or loads there),
+ * then strips scripts, event-handler attributes and javascript: links.
+ * Readability already cleans a lot, but page content is still untrusted.
+ */
+export function sanitise(html: string): DocumentFragment {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  for (const element of parsed.querySelectorAll(UNSAFE_TAGS)) element.remove();
+
+  for (const element of parsed.body.querySelectorAll('*')) {
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim().toLowerCase();
+      const scriptUrl = (name === 'href' || name === 'src') && value.startsWith('javascript:');
+      if (name.startsWith('on') || name === 'style' || scriptUrl) element.removeAttribute(attribute.name);
+    }
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const node of [...parsed.body.childNodes]) fragment.append(document.importNode(node, true));
+  return fragment;
+}
+
+function focusableIn(root: ParentNode): HTMLElement[] {
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ];
+}
+
+/** Keeps Tab inside the dialog (it is modal) and closes it on Escape. */
+function onKeyDown(event: KeyboardEvent, shadow: ShadowRoot): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeReader();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+
+  const focusable = focusableIn(shadow);
+  if (focusable.length === 0) return;
+  const first = focusable[0]!;
+  const last = focusable[focusable.length - 1]!;
+  const activeInside = shadow.activeElement;
+  if (event.shiftKey && (activeInside === first || activeInside === null)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && activeInside === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function buildDialog(shadow: ShadowRoot, article: Article): void {
+  shadow.innerHTML = `<style>${DIALOG_CSS}</style>
+<div class="backdrop">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="adaptlens-reader-title" tabindex="-1">
+    <div class="bar">
+      <p class="label">Reader view by AdaptLens</p>
+      <button type="button" class="close">Close reader view</button>
+    </div>
+    <article>
+      <h1 id="adaptlens-reader-title"></h1>
+      <p class="byline"></p>
+      <div class="content"></div>
+    </article>
+  </div>
+</div>`;
+  // Title and byline go in as text, never as HTML.
+  shadow.querySelector('h1')!.textContent = article.title;
+  const byline = shadow.querySelector<HTMLElement>('.byline')!;
+  if (article.byline) byline.textContent = article.byline;
+  else byline.remove();
+  shadow.querySelector('.content')!.append(sanitise(article.content));
+  shadow.querySelector('.close')!.addEventListener('click', closeReader);
+}
+
+/** Closes from inside the dialog (button or Escape) and tells the content script. */
+function closeReader(): void {
+  readerView.undo();
+  notifyInterventionsChanged('reader-view');
+}
+
+export const readerView: Intervention<NoOptions> = {
+  id: 'reader-view',
+  defaults: {},
+  // Shows the page's text in a different form, so it is never applied automatically.
+  changesText: true,
+
+  apply() {
+    if (getShadowHost(HOST) !== null) return { ok: true };
+    const article = extractArticle(document);
+    if (article === null) return { ok: false, reason: 'No article found on this page.' };
+
+    registerFonts();
+    previousFocus = document.activeElement;
+    setRootFlag(KEY);
+    ensureStyle(KEY, PAGE_CSS);
+
+    const shadow = ensureShadowRoot(HOST);
+    buildDialog(shadow, article);
+    listeners = new AbortController();
+    shadow.addEventListener('keydown', (event) => onKeyDown(event as KeyboardEvent, shadow), {
+      signal: listeners.signal,
+    });
+    shadow.querySelector<HTMLElement>('.dialog')!.focus();
+    return { ok: true };
+  },
+
+  undo() {
+    if (getShadowHost(HOST) === null && listeners === null) return;
+    listeners?.abort();
+    listeners = null;
+    removeShadowHost(HOST);
+    removeStyle(KEY);
+    clearRootFlag(KEY);
+    // Put keyboard focus back where the user was before opening the reader.
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    previousFocus = null;
+  },
+
+  isActive: () => getShadowHost(HOST) !== null,
+  currentOptions: () => (getShadowHost(HOST) !== null ? {} : null),
+
+  // The dialog lives outside <body>, so page re-renders do not affect it.
+  refresh() {
+    if (listeners !== null) ensureStyle(KEY, PAGE_CSS);
+  },
+};

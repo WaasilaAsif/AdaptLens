@@ -60,3 +60,28 @@ describe('storage helpers', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('saved adaptations (shared by all tabs)', () => {
+  it('starts empty, saves and removes adaptations', async () => {
+    const { getAdaptations, setAdaptation } = await import('../../src/shared/storage');
+    expect(await getAdaptations()).toEqual({});
+
+    await setAdaptation('low-vision', { theme: 'light', zoomPercent: 200 });
+    await setAdaptation('reading-ruler', {});
+    expect(await getAdaptations()).toEqual({
+      'low-vision': { theme: 'light', zoomPercent: 200 },
+      'reading-ruler': {},
+    });
+
+    await setAdaptation('low-vision', null);
+    expect(await getAdaptations()).toEqual({ 'reading-ruler': {} });
+  });
+
+  it('notifies listeners with the new set', async () => {
+    const { onAdaptationsChanged, setAdaptation } = await import('../../src/shared/storage');
+    const listener = vi.fn();
+    onAdaptationsChanged(listener);
+    await setAdaptation('reading-ruler', {});
+    expect(listener).toHaveBeenLastCalledWith({ 'reading-ruler': {} });
+  });
+});
