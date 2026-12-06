@@ -1,0 +1,53 @@
+/* Base styles for the popup, dashboard and onboarding pages.
+   Colours meet WCAG 2.2 AA (text contrast >= 4.5:1) in light and dark mode. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1b1b1f;
+  --muted: #4a4a55;
+  --accent: #1a4fa0;
+  --accent-fg: #ffffff;
+  --border: #c4c4cc;
+  --focus: #b3261e;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171b;
+    --fg: #ececf1;
+    --muted: #b4b4c0;
+    --accent: #8ab4f8;
+    --accent-fg: #0b1a33;
+    --border: #44444f;
+    --focus: #ffb4ab;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+h1, h2 { line-height: 1.25; }
+.muted { color: var(--muted); }
+button, a.button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+/* Always-visible keyboard focus (WCAG 2.4.7 / 2.4.11). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

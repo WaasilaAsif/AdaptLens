@@ -1,0 +1,30 @@
+{
+  "name": "adaptlens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mixed-initiative intelligent user interface for adaptive cognitive accessibility on the web.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "vite build && playwright test",
+    "samples": "node scripts/serve-samples.mjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "^3.0.0",
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SPA sample — Notes on Sleep</title>
+<style>
+  body { font-family: Verdana, sans-serif; margin: 0; }
+  nav { background: #0b3d2e; padding: 10px 16px; }
+  nav button { margin-right: 8px; }
+  #app { padding: 16px; max-width: 900px; }
+  .meta { color: #555; font-size: 12px; }
+</style>
+</head>
+<body>
+<nav aria-label="Sections">
+  <button type="button" data-route="basics">Basics</button>
+  <button type="button" data-route="cycles">Sleep cycles</button>
+  <button type="button" data-route="habits">Habits</button>
+</nav>
+<div id="app" aria-live="polite"></div>
+<script>
+  // A tiny client-side router that throws away and rebuilds the content on every
+  // navigation and every 5 seconds, like many real single-page apps.
+  // AdaptLens must keep its changes after each re-render.
+  const pages = {
+    basics: ['Sleep basics', [
+      'Most adults need between seven and nine hours of sleep a night, although the exact amount varies from person to person.',
+      'Sleep supports memory, mood and the immune system, and a short night now and then is less harmful than a long run of them.',
+      'Going to bed and getting up at roughly the same time each day helps the body clock stay steady.'
+    ]],
+    cycles: ['Sleep cycles', [
+      'A night of sleep is made of several cycles of roughly ninety minutes each.',
+      'Each cycle moves through lighter sleep, deep sleep and rapid eye movement sleep, when most vivid dreaming happens.',
+      'Waking at the end of a cycle often feels easier than waking in the middle of deep sleep.'
+    ]],
+    habits: ['Habits that help', [
+      'Bright light in the morning and dim light in the evening help set the body clock.',
+      'Caffeine can stay in the body for many hours, so an afternoon coffee may still affect sleep at night.',
+      'A cool, dark and quiet room makes it easier to fall and stay asleep.'
+    ]]
+  };
+  let route = 'basics';
+  let renders = 0;
+  function render() {
+    renders += 1;
+    const [title, paragraphs] = pages[route];
+    const app = document.getElementById('app');
+    app.innerHTML = '';
+    const h1 = document.createElement('h1');
+    h1.textContent = title;
+    app.appendChild(h1);
+    for (const text of paragraphs) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      app.appendChild(p);
+    }
+    const meta = document.createElement('p');
+    meta.className = 'meta';
+    meta.textContent = 'Render #' + renders + ' at ' + new Date().toLocaleTimeString();
+    app.appendChild(meta);
+  }
+  document.querySelectorAll('nav button').forEach((button) => {
+    button.addEventListener('click', () => {
+      route = button.dataset.route;
+      history.pushState({ route }, '', '#' + route);
+      render();
+    });
+  });
+  window.addEventListener('popstate', (event) => {
+    route = (event.state && event.state.route) || 'basics';
+    render();
+  });
+  render();
+  setInterval(render, 5000);
+</script>
+</body>
+</html>

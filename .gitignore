@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.playwright-profile/
+# Real pilot data may contain personal information; synthetic data is fine to commit.
+ml/data/pilot/
+__pycache__/
+*.pyc
+.venv/

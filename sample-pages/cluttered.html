@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cluttered page — Weekend Gardening Tips</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; font-size: 15px; }
+  header.sticky { position: sticky; top: 0; background: #222; color: #fff; padding: 12px 16px; z-index: 10; }
+  header.sticky nav a { color: #ffd54f; margin-right: 12px; }
+  .layout { display: grid; grid-template-columns: 200px 1fr 220px; gap: 16px; padding: 16px; }
+  aside { background: #eef; padding: 12px; font-size: 13px; }
+  .ad { background: #fff3cd; border: 2px dashed #e0a800; padding: 12px; margin: 12px 0; text-align: center; font-weight: bold; }
+  .banner { background: #ff5252; color: #fff; padding: 8px; text-align: center; }
+  .popup-promo { position: fixed; bottom: 16px; right: 16px; width: 220px; background: #fff; border: 2px solid #333; padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  main p { line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="banner" role="note">Limited-time offer! Subscribe today for exclusive tips (sample banner)</div>
+<header class="sticky">
+  <strong>GardenSample</strong>
+  <nav aria-label="Main"><a href="#">Home</a><a href="#">Vegetables</a><a href="#">Flowers</a><a href="#">Tools</a><a href="#">Shop</a></nav>
+</header>
+<div class="layout">
+  <aside class="sidebar left" aria-label="Categories">
+    <h2>Categories</h2>
+    <ul><li>Herbs</li><li>Tomatoes</li><li>Roses</li><li>Compost</li><li>Pests</li><li>Watering</li></ul>
+    <div class="ad" data-ad="true">Sample advert: Garden gloves 50% off</div>
+    <h2>Trending</h2>
+    <ul><li>10 plants you are overwatering</li><li>Why your basil is bolting</li><li>Raised beds on a budget</li></ul>
+  </aside>
+  <main>
+    <h1>Weekend Gardening Tips for Small Spaces</h1>
+    <div class="ad" data-ad="true">Sample advert: Buy seeds now, free delivery</div>
+    <p>A small balcony or patio can grow a surprising amount of food if you plan for light first. Watch where the sun falls across the day and put the plants that need the most light, such as tomatoes and peppers, in the brightest spot.</p>
+    <p>Containers dry out faster than garden beds, so choose the largest pots you can manage and water deeply rather than often. A layer of mulch on top of the soil slows evaporation on hot days.</p>
+    <video controls width="320" aria-label="Sample video without captions" data-sample-autoplay="true">Your browser does not support video.</video>
+    <p>Herbs are a good first crop. Mint spreads aggressively and is best kept in its own pot, while thyme and rosemary prefer drier soil and do well together.</p>
+    <div class="ad" data-ad="true">Sample advert: Download our app</div>
+    <p>Feed container plants every two weeks in the growing season, because nutrients wash out of the pot each time you water. Liquid feeds are easy to measure and work quickly.</p>
+    <p>Finally, keep a simple notebook of what you planted and when. Next year you will know which spots worked and which plants struggled.</p>
+  </main>
+  <aside class="sidebar right" aria-label="Related">
+    <h2>Related</h2>
+    <ul><li>Composting basics</li><li>Choosing pots</li><li>Vertical gardens</li><li>Seed swaps near you</li></ul>
+    <div class="ad" data-ad="true">Sample advert: Premium soil mix</div>
+    <h2>Newsletter</h2>
+    <p>Get weekly tips in your inbox.</p>
+  </aside>
+</div>
+<div class="popup-promo" role="dialog" aria-label="Promotion">
+  <strong>Wait!</strong> Join 10,000 sample gardeners. <button type="button">No thanks</button>
+</div>
+</body>
+</html>
