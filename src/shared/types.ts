@@ -31,3 +31,30 @@ export interface Settings {
 export interface StorageShape {
   settings: Settings;
 }
+// ---------------------------------------------------------------
+// Author: Farida
+// Used by: the reading profile intervention (M2, src/content/interventions/profiles.ts)
+// ---------------------------------------------------------------
+
+/**
+ * The text settings that the reading profile applies to a page.
+ * applyProfile() writes these five values into one CSS rule.
+ */
+export interface ReadingProfile {
+  
+  fontSize: number;
+  
+  lineHeight: number;
+ 
+  letterSpacing: number;
+  
+  wordSpacing: number;
+  
+  maxLineWidth: number;
+}
+
+/**
+ * A function that undoes one intervention and restores the page as it was before.
+ * Undo, "Don't do this again", and the controller's automatic rollbacks all call this function.
+ */
+export type Revert = () => void;
