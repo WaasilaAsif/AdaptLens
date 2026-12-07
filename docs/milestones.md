@@ -51,3 +51,26 @@
 - `npm run build:dev`: adds a 1-minute focus session for testing; absent from `npm run build`.
 - `npm run check:undo`: automated undo-exactness report on samples and optional real URLs.
 - Tests: 58 unit, 19 E2E.
+
+## M3 — Sensing and labelling mode (2026-12-07)
+
+**Done**
+- Interaction signals over a 60 s sliding window: scroll-backs, dwell per visible paragraph
+  (IntersectionObserver), zoom changes and level, text selections (length only), tab switches and
+  hidden time, cursor/keyboard idle time.
+- Page analysis: text density, average line length, Flesch Reading Ease (page and on-screen
+  section), distracting-element count.
+- `features.ts`: 14-feature vector every 5 s, normalised to 0–1 with fixed ranges
+  (`shared/feature-schema.ts`, `FEATURE_VERSION` 1).
+- Debug panel (shadow root, popup → Research tools) showing raw and normalised values live.
+- Labelling mode: after 60 s of active reading asks "Is this section hard to read?" (Yes / No /
+  Not now, Esc, auto-hide 30 s), stores (features, label) locally; dashboard shows counts,
+  exports JSON (`ml/collect/README.md`) and deletes with confirmation.
+- Tests: unit 94 (36 new); E2E 22 (3 new: debug panel + scroll-back, labelling → export → delete,
+  Escape stores nothing).
+- Docs: testing.md sections 11a/11b, decisions.md M3, ml/collect/README.md export format.
+
+**Known issues**
+- Flesch is English-only; zoom detection also fires on moving between monitors with different
+  scaling; scroll-back thresholds need tuning from pilot data (see decisions.md M3 limits).
+- Pause-on-site (`pausedSites`) does not stop sensing yet: that setting has no UI until M6.

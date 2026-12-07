@@ -10,10 +10,13 @@ import { sendToBackground, sendToTab } from '../shared/messages';
 import { pageAccess } from '../shared/page-access';
 import {
   getAdaptations,
+  getLabels,
   getSettings,
   onAdaptationsChanged,
+  onLabelsChanged,
   onSettingsChanged,
   setAdaptation,
+  updateSettings,
 } from '../shared/storage';
 import {
   INTERVENTION_IDS,
@@ -250,6 +253,8 @@ export function Popup() {
         ))}
       </ul>
 
+      {settings !== null && <ResearchTools settings={settings} />}
+
       <div className="footer">
         <span className="muted" data-testid="worker-status">
           Background service: {workerStatus}
@@ -259,6 +264,70 @@ export function Popup() {
         </button>
       </div>
     </main>
+  );
+}
+
+/**
+ * Research tools (M3): the live feature panel and labelling mode. Both are off
+ * by default and apply to every tab, like the adaptations.
+ */
+function ResearchTools({ settings: saved }: { settings: Settings }) {
+  const [answers, setAnswers] = useState<number | null>(null);
+  // Shown straight away on click; storage confirms a moment later (and other
+  // tabs' changes, such as the panel's Close button, flow back in through `saved`).
+  const [settings, setSettings] = useState(saved);
+  useEffect(() => setSettings(saved), [saved]);
+  const change = (patch: Partial<Settings>) => {
+    setSettings((previous) => ({ ...previous, ...patch }));
+    void updateSettings(patch);
+  };
+
+  useEffect(() => {
+    void getLabels().then((labels) => setAnswers(labels.length));
+    return onLabelsChanged((labels) => setAnswers(labels.length));
+  }, []);
+
+  return (
+    <details className="research" data-testid="research-tools">
+      <summary>Research tools</summary>
+      <label className="check">
+        <input
+          type="checkbox"
+          data-testid="debug-panel-toggle"
+          checked={settings.debugPanel}
+          onChange={(event) => change({ debugPanel: event.target.checked })}
+        />
+        Show the feature panel on pages
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          data-testid="labelling-toggle"
+          checked={settings.labellingMode}
+          onChange={(event) => change({ labellingMode: event.target.checked })}
+        />
+        Labelling mode: ask "Is this section hard to read?"
+      </label>
+      {IS_DEV_BUILD && (
+        <label>
+          Ask every
+          <select
+            data-testid="labelling-interval"
+            value={settings.labellingIntervalSec}
+            onChange={(event) => change({ labellingIntervalSec: Number(event.target.value) })}
+          >
+            <option value="60">60 seconds</option>
+            <option value="10">10 seconds (dev build only)</option>
+          </select>
+        </label>
+      )}
+      <p className="muted hint">
+        Labelling asks about once a minute of reading. Answers are kept on this device with reading measurements
+        only (no page text, no addresses beyond the site name).{' '}
+        <span data-testid="label-count">{answers === null ? '' : `${answers} saved.`}</span> Export them from the
+        dashboard.
+      </p>
+    </details>
   );
 }
 

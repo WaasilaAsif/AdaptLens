@@ -1,16 +1,29 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
-import type { InterventionId, InterventionOptions, Settings, StorageShape } from './types';
+import type {
+  InterventionId,
+  InterventionOptions,
+  LabelledSample,
+  Settings,
+  StorageShape,
+} from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
   automationLevel: 'suggest',
   pausedSites: [],
+  debugPanel: false,
+  labellingMode: false,
+  labellingIntervalSec: 60,
 };
 
 const DEFAULTS: StorageShape = {
   settings: DEFAULT_SETTINGS,
   adaptations: {},
+  labels: [],
 };
+
+/** Oldest answers are dropped beyond this, to stay far below Chrome's 10 MB storage quota. */
+export const MAX_LABELS = 5000;
 
 /** Reads one key, falling back to its default when nothing is stored yet. */
 export async function getItem<K extends keyof StorageShape>(key: K): Promise<StorageShape[K]> {
@@ -88,6 +101,32 @@ export function onAdaptationsChanged(
     const change = changes.adaptations;
     if (area !== 'local' || change === undefined) return;
     listener((change.newValue as Partial<InterventionOptions> | undefined) ?? {});
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Labelled samples from labelling mode (pilot data for training, M4).
+
+export async function getLabels(): Promise<LabelledSample[]> {
+  return getItem('labels');
+}
+
+export async function addLabel(sample: LabelledSample): Promise<void> {
+  const labels = [...(await getLabels()), sample];
+  await setItem('labels', labels.slice(-MAX_LABELS));
+}
+
+export async function clearLabels(): Promise<void> {
+  await removeItem('labels');
+}
+
+export function onLabelsChanged(listener: (labels: LabelledSample[]) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.labels;
+    if (area !== 'local' || change === undefined) return;
+    listener((change.newValue as LabelledSample[] | undefined) ?? []);
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);

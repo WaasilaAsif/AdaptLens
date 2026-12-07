@@ -69,3 +69,13 @@ button.secondary {
 select { font: inherit; padding: 2px 4px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 .footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.85rem; }
 .hint { font-size: 0.85rem; }
+/* Research tools (popup) */
+.research { border-top: 1px solid var(--border); padding: 8px 0; margin-bottom: 8px; font-size: 0.9rem; }
+.research summary { font-weight: 600; cursor: pointer; }
+.research label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* Dashboard */
+.dashboard { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
+.dashboard section { border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 1.5rem; }
+.dashboard .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.dashboard table { border-collapse: collapse; }
+.dashboard th, .dashboard td { text-align: left; padding: 2px 12px 2px 0; }

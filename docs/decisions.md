@@ -109,3 +109,91 @@ technique, the maths in plain words, and its limits.
   only happens in a developer's own Chrome. The E2E suite now also fails on any
   console error from `chrome-extension://`, any "Failed to fetch dynamically
   imported module" and any `AdaptLens:` error, and checks file names are stable.
+
+## M3 — sensing and labelling mode (2026-12-07)
+
+Files: `src/content/sensing/{interaction,page-analysis,features}.ts`,
+`src/shared/{feature-schema,labels}.ts`, `src/content/ui/{debug-panel,label-prompt}.ts`.
+
+### What is measured and why
+
+Every 5 s the content script builds a **feature vector** of 14 numbers that
+describe the last 60 s of reading. M4's classifier turns it into a "this
+section is hard" probability. Each signal is a known sign of reading
+difficulty, or a page property that causes it:
+
+| Feature | How it is computed | Why |
+|---|---|---|
+| `scrollBacksPerMin` | An upward scroll of at least max(150 px, 30 % of the viewport) below the lowest point reached counts once; scrolling down starts a new episode. Divided by visible minutes (at least 0.25, so one early scroll-back is not "60 per minute"). | Re-reading (regressions) is the classic sign of comprehension trouble. Jiggles are ignored. |
+| `secondsPer100Words` | Each second, the time is shared between the paragraphs at least half on screen. Total time ÷ their words × 100. | Slow reading per word. About 25–30 s per 100 words is typical adult reading. |
+| `meanParagraphDwellSec` | The same dwell, averaged per paragraph. | Lingering on paragraphs. |
+| `zoomChanges`, `zoomLevel` | `devicePixelRatio` changes (browser zoom) and visual-viewport scale (pinch). The level is relative to page load. | Zooming in is a direct sign the text is too small. |
+| `selections` | Selections that settle for 500 ms and differ from the last one. Length only; the text is never read. | Selecting text while reading (to keep place, to look up) is linked to difficulty. |
+| `tabSwitches`, `hiddenFraction` | `visibilitychange` to hidden, and the share of time hidden. | Leaving the page often signals giving up or distraction. |
+| `idleFraction` | Share of visible time with no input for 10 s or more. | Long pauses: either deep reading or stuck. The classifier decides with the other signals. |
+| `textDensity` | Characters ÷ area of the reading blocks, per 1000 px². | Small, tight text is harder. |
+| `avgLineLengthChars` | Characters per rendered line (block height ÷ line height), weighted by block length. | Lines over ~75 characters are harder to track (WCAG and typography guidance). |
+| `fleschPage`, `fleschSection` | Flesch Reading Ease of the page and of the paragraphs on screen. | Text-level difficulty: long sentences and long words. |
+| `distractions` | Visible ads, sidebars, fixed/sticky elements (unless focus mode unstuck them), playing media, marquee, and up to 5 running animations. Uses focus mode's detectors. | Clutter hurts attention (ADHD in particular). |
+
+**Flesch in plain words:** score = 206.835 − 1.015 × (average words per
+sentence) − 84.6 × (average syllables per word). Long sentences and long words
+push it down. 60–70 is plain English, below 30 is academic, and it can go
+below 0: the dense sample has about 110 words per sentence and scores about −69.
+Syllables are estimated by counting vowel groups (dropping a silent final e),
+which is about ±1 per word but fine as an average. Below 30 words there is no
+score: the section falls back to the page's score, and the page to a neutral 60.
+
+**Normalisation:** each raw value is clamped to a fixed range (for example
+scroll-backs 0–6 per minute) and scaled to 0–1. The ranges are fixed rather
+than learned so a vector means the same on every device from day one, and
+logistic regression (M4) gets inputs on the same scale. `FEATURE_VERSION`
+changes whenever the list or a range changes, and training rejects data
+from another version.
+
+**Sliding window:** events (scroll-back, zoom, selection, tab hidden) carry a
+time stamp. A 1-second activity sample records visible / idle / away and
+which paragraphs are on screen. Anything older than 60 s is dropped, so
+memory stays small and the vector reflects "now". The page analysis (layout
+reads, which are slower) is refreshed every 30 s and right after an
+adaptation changes the page.
+
+### Labelling mode
+
+- The question comes after N seconds of **active** reading (tab visible,
+  input within the last 30 s). Then the pilot data is about reading, not
+  about a tab left open. It never comes while the user is typing in a field.
+  It is not asked when no paragraphs are on screen.
+- The vector is captured when the question appears (not when answered), so it
+  describes what the reader just went through.
+- It is a non-modal dialog in a shadow root. Focus moves to **Yes** (safe,
+  because it never shows while typing) and returns where it was afterwards.
+  Escape, "Not now" and a 30 s timeout skip it.
+- **Privacy:** a stored answer holds the 14 numbers, the raw values, the
+  hostname, the time and the active adaptations. It holds no page text, no
+  selected text and no full URL. Up to 5000 answers are kept (oldest dropped),
+  far below Chrome's storage quota. Export is a local file download (Blob plus
+  a link with `download`), so no `downloads` permission is needed.
+- The debug panel and labelling mode are global settings (like the
+  adaptations). Both are off by default and labelled "Research tools" in the
+  popup.
+
+### Limits (say these in the viva)
+
+- **Flesch is English-only** and rough on code, lists and headings. On
+  non-English pages it is meaningless. M4 should treat it as a weak signal.
+- **Dwell ≠ reading.** A paragraph on screen is not necessarily being read. We
+  share time between the visible paragraphs and stop counting after 60 s
+  without input, but we cannot know where the eyes are (no eye tracking).
+- **Scroll-back thresholds are guesses** (150 px / 30 %). Pilot data will show
+  if they need tuning.
+- **Zoom detection** via `devicePixelRatio` also fires when a window moves
+  between monitors with different scaling.
+- **Distractions** reuse focus mode's rule-based detectors, so obfuscated ads
+  are missed. They also count what is visible now: turning focus mode on lowers
+  the count. That is intended, because features describe the page as the
+  reader sees it.
+- **Idle** cannot tell deep reading from being stuck. It is left to the
+  classifier, combined with the other signals.
+- **Labels are subjective** and come from a small pilot (the team and
+  friends). The classifier will reflect these people, not all users.

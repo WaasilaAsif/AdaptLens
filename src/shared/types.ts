@@ -25,6 +25,12 @@ export interface Settings {
   automationLevel: AutomationLevel;
   /** Hostnames where the user paused AdaptLens. */
   pausedSites: string[];
+  /** Shows the live feature vector on every page (research / debugging). */
+  debugPanel: boolean;
+  /** Pilot-study mode: periodically asks "Is this section hard to read?" (M3). */
+  labellingMode: boolean;
+  /** Seconds of active reading between labelling questions. */
+  labellingIntervalSec: number;
 }
 
 /** Everything AdaptLens keeps in chrome.storage.local, by key. Grows each milestone. */
@@ -35,6 +41,30 @@ export interface StorageShape {
    * tab, so a choice made once stays on while browsing (see isPerTab below).
    */
   adaptations: Partial<InterventionOptions>;
+  /** Answers collected in labelling mode, with the features at that moment. */
+  labels: LabelledSample[];
+}
+
+/**
+ * One answer from labelling mode. Deliberately holds no page text and no full
+ * URL: only the site's hostname and numeric features.
+ */
+export interface LabelledSample {
+  id: string;
+  /** ISO date-time of the answer. */
+  createdAt: string;
+  /** Hostname only, e.g. "developer.mozilla.org". */
+  site: string;
+  /** 1 = "Yes, this section is hard to read", 0 = "No". */
+  label: 0 | 1;
+  /** Version of the feature list, so training can reject mismatched data. */
+  featureVersion: number;
+  /** Normalised features (0–1), in FEATURE_NAMES order. */
+  features: number[];
+  /** The same features before normalisation, by name (for checking and plots). */
+  raw: Record<string, number>;
+  /** Adaptations that were on when the question was answered. */
+  activeAdaptations: InterventionId[];
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
-// Content script entry. Wires sensing → engine → interventions (sensing and the
-// engine arrive in M3–M5). It runs on every page from install, but stays inert
+// Content script entry. Wires sensing → engine → interventions (the engine
+// arrives in M4–M5). It runs on every page from install, but stays inert
 // until the user has given consent in onboarding, so nothing happens before that.
 import { isTabMessage, sendToBackground, type TabMessage, type TabResponseFor } from '../shared/messages';
 import {
@@ -9,7 +9,7 @@ import {
   onSettingsChanged,
   setAdaptation,
 } from '../shared/storage';
-import { isPerTab, type InterventionId } from '../shared/types';
+import { isPerTab, type InterventionId, type Settings } from '../shared/types';
 import { onInterventionsChanged } from './interventions/contract';
 import { startObserver, stopObserver } from './interventions/observer';
 import {
@@ -19,6 +19,9 @@ import {
   syncWithSaved,
   toggleIntervention,
 } from './interventions/registry';
+import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing } from './sensing/features';
+import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
+import { startLabelling, stopLabelling } from './ui/label-prompt';
 
 let started = false;
 
@@ -52,6 +55,8 @@ function onEndedHere(endedId?: InterventionId): void {
 
 /** Keeps the badge count and the SPA observer in step with what is active. */
 function afterInterventionsChanged(): void {
+  // Adaptations change the layout (font size, hidden sidebars), so re-measure the page.
+  invalidatePageAnalysis();
   const count = activeIds().length;
   // The observer only runs while something is applied, so idle pages pay nothing.
   if (count > 0) startObserver(refreshActive);
@@ -59,6 +64,18 @@ function afterInterventionsChanged(): void {
   sendToBackground({ type: 'SET_BADGE', count }).catch(() => {
     // The service worker may be restarting; the badge catches up on the next change.
   });
+}
+
+/** Research tools from the popup: the debug panel and labelling mode (both off by default). */
+function applyResearchSettings(settings: Settings): void {
+  if (settings.debugPanel && !isDebugPanelShown()) {
+    showDebugPanel();
+    updateDebugPanel(computeVectorNow()); // fill it straight away instead of after 5 s
+  } else if (!settings.debugPanel) {
+    hideDebugPanel();
+  }
+  if (settings.labellingMode) startLabelling(settings.labellingIntervalSec);
+  else stopLabelling();
 }
 
 async function start(): Promise<void> {
@@ -85,6 +102,13 @@ async function start(): Promise<void> {
     syncWithSaved(saved);
     afterInterventionsChanged();
   });
+
+  // Sensing only keeps numbers in memory for the last minute; nothing is stored
+  // unless the user answers a labelling question.
+  startSensing();
+  onFeatureVector(updateDebugPanel);
+  applyResearchSettings(await getSettings());
+  onSettingsChanged(applyResearchSettings);
 
   console.info('AdaptLens active');
 }

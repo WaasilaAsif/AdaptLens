@@ -1,7 +1,7 @@
 # AdaptLens — manual test plan
 
 Covers everything built so far (M1 scaffold, M2 interventions, shared adaptations
-across tabs, placeholder icon). Add a section per milestone as features land.
+across tabs, placeholder icon, M3 sensing and labelling mode). Add a section per milestone as features land.
 
 Each test has an ID so you can note results in a PR or in `milestones.md`
 (e.g. "FM-04 fails on Reddit: sidebar not hidden"). Tick **Pass / Fail / Note**.
@@ -225,6 +225,56 @@ does not come back after Off.
 
 ---
 
+## 11a. Sensing: the feature panel (M3)
+
+Uses `npm run build:dev`. Open http://localhost:5500/dense-article.html.
+Popup → **Research tools** (click to expand) → tick **Show the feature panel on pages**.
+
+| ID | Steps | Expected |
+|---|---|---|
+| SE-01 | Tick the box. | A panel "AdaptLens features (debug)" appears bottom-left on the page at once, with 14 rows and numbers (not dashes). |
+| SE-02 | Look at the page measures. | `fleschPage` is low (the dense sample is very hard: below 30, even negative). `avgLineLengthChars` is high (full-width lines, well above 75). |
+| SE-03 | Open http://localhost:5500/cluttered.html with the panel on. | `distractions` is clearly higher than on the dense article (sidebars, ads, floating promo). |
+| SE-04 | On the cluttered page, switch **Focus mode** on, wait up to 35 s. | `distractions` drops (page measures refresh every 30 s and right after an adaptation changes). |
+| SE-05 | Scroll down a screen or two, then back up past what you read. Wait up to 5 s. | `scrollBacksPerMin` goes above 0. Small up/down wiggles do **not** count. |
+| SE-06 | Leave the mouse and keyboard alone for 20 s. | `idleFraction` rises. Move the mouse: it falls again over the next minute. |
+| SE-07 | Switch to another tab for 10 s, come back. | `tabSwitches` = 1 and `hiddenFraction` > 0, both fall back to 0 after a minute. |
+| SE-08 | Select a sentence with the mouse. | `selections` goes up by 1 within 5 s. |
+| SE-09 | Press Ctrl + `+` twice. | `zoomChanges` ≥ 1, `zoomLevel` ≈ 1.2. Ctrl + 0 to reset. |
+| SE-10 | Sit on one screen of text for 30 s, moving the mouse now and then. | `secondsPer100Words` and `meanParagraphDwellSec` grow. On a screen with no paragraphs (top of the SPA sample) they stay 0. |
+| SE-11 | Tab to the panel's **Close** button and press Enter. | Panel disappears from every tab; the popup box is unticked. |
+| SE-12 | F12 → Elements with the panel on. | Only one `<adaptlens-ui data-adaptlens-host="debug-panel">` added at the end of `<html>`; the page's own HTML is unchanged. |
+| SE-13 | F12 → Network, filter by "Fetch/XHR", use the page for a minute. | No requests from AdaptLens (everything stays on the device). |
+
+The bar column is the normalised value (0–1) the classifier will read. Hover a
+row for what the feature means.
+
+---
+
+## 11b. Labelling mode and export (M3)
+
+Uses `npm run build:dev` so the **Ask every: 10 seconds** option is available.
+Popup → Research tools → tick **Labelling mode** and pick **10 seconds**.
+
+| ID | Steps | Expected |
+|---|---|---|
+| LB-01 | Open the dense article, scroll and read for ~10 s. | Bottom-right box: "Is this section hard to read?" with **Yes**, **No**, **Not now**. Keyboard focus is on **Yes**. |
+| LB-02 | Click **Yes**. | Box closes. Popup → Research tools says "1 saved." |
+| LB-03 | Wait for the next question, press **Escape**. | Box closes, count unchanged. |
+| LB-04 | Wait for the next question and ignore it for 30 s. | It disappears by itself; count unchanged. |
+| LB-05 | Click into a text field (e.g. the address bar does not count; use a search box on a real site) and keep typing past the interval. | No question appears while you type; it comes once you click out. |
+| LB-06 | Switch to another tab, or leave the mouse alone for over 30 s. | The clock pauses: no question while away. |
+| LB-07 | Screen reader (NVDA/Narrator) on when a question appears. | Announced as a dialog "Is this section hard to read?" with its description. Tab moves between the three buttons. |
+| LB-08 | Popup → **Open dashboard**. | "Labelled reading data" shows answers saved, "Hard to read" and "Not hard" counts. |
+| LB-09 | Click **Export JSON**. | `adaptlens-labels-YYYY-MM-DD.json` downloads. Open it: `"format": "adaptlens-labels"`, 14 `featureNames`, one sample per answer, `site` is the hostname only, **no page text anywhere**. |
+| LB-10 | **Delete answers…** → **Cancel**, then **Delete answers…** → **Delete**. | Cancel keeps them; Delete sets the count to 0. |
+| LB-11 | Untick Labelling mode while a question is open. | The question disappears in every tab; no more questions. |
+| LB-12 | Release build (`npm run build`). | The 10-second option is not in the popup; questions come every 60 s. |
+
+The export format is documented in `ml/collect/README.md`.
+
+---
+
 ## 12. Automated tests (run before every commit)
 
 ```powershell
@@ -236,11 +286,16 @@ npm run check:undo
 
 - `npm test`: unit tests (Vitest + jsdom) — storage, messages, every
   intervention's apply/undo on every sample page, focus heuristics, reader view
-  sanitising, SPA observer, shared adaptations, focus-session timing.
+  sanitising, SPA observer, shared adaptations, focus-session timing, M3
+  signals (syllables/Flesch, scroll-back detector, window summary, layout
+  measures, distraction count, normalisation, label storage cap, export file,
+  labelling-question timing).
 - `npm run test:e2e`: builds, then drives Playwright's Chromium with the
   extension loaded: consent flow, every intervention from the real popup on
   every sample, SPA re-renders, keyboard use of reader view, adaptations
-  across tabs, stopping a focus session in all tabs.
+  across tabs, stopping a focus session in all tabs, the feature panel
+  (14 features, scroll-back detection, Close), labelling mode (question →
+  stored answer → JSON export → delete; Escape stores nothing).
 - Every E2E test fails if any page logs an error from `chrome-extension://`,
   "Failed to fetch dynamically imported module" or an `AdaptLens:` error, and
   each page load waits for the content script's own log line (a positive check

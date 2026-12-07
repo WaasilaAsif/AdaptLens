@@ -1,0 +1,128 @@
+// Debug panel (research tool, off by default): shows the live feature vector so
+// the team can check the signals while testing. Lives in a shadow root, so page
+// styles cannot break it and it cannot break the page. Switched on and off from
+// the popup ("Research tools"); its Close button switches the setting off.
+import { FEATURE_NAMES, FEATURE_SPECS } from '../../shared/feature-schema';
+import { updateSettings } from '../../shared/storage';
+import type { FeatureVector } from '../sensing/features';
+import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
+
+const KEY = 'debug-panel';
+
+const CSS = `
+  .panel {
+    position: fixed; left: 12px; bottom: 12px; z-index: 2147483646;
+    width: 340px; max-height: 70vh; overflow: auto;
+    font: 12px/1.4 system-ui, sans-serif; color: #111; background: #fff;
+    border: 1px solid #555; border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    padding: 8px 10px;
+  }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h2 { font-size: 13px; margin: 0; }
+  button { font: inherit; padding: 2px 8px; border: 1px solid #555; border-radius: 4px; background: #f3f3f3; color: #111; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { text-align: left; padding: 2px 4px; border-bottom: 1px solid #e3e3e3; vertical-align: middle; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar { width: 70px; height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: #1a5fd0; }
+  .meta { margin: 4px 0 0; color: #444; }
+  @media (prefers-color-scheme: dark) {
+    .panel { background: #1e1e1e; color: #eee; border-color: #999; }
+    button { background: #333; color: #eee; border-color: #999; }
+    th, td { border-color: #3a3a3a; }
+    .meta { color: #bbb; }
+    .bar { background: #444; }
+    .bar > span { background: #7fb0ff; }
+  }
+`;
+
+function formatValue(value: number): string {
+  if (!Number.isFinite(value)) return '–';
+  return Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(2);
+}
+
+function build(root: ShadowRoot): void {
+  const style = document.createElement('style');
+  style.textContent = CSS;
+
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-labelledby', 'title');
+
+  const header = document.createElement('header');
+  const title = document.createElement('h2');
+  title.id = 'title';
+  title.textContent = 'AdaptLens features (debug)';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.setAttribute('aria-label', 'Close the AdaptLens debug panel');
+  close.addEventListener('click', () => {
+    hideDebugPanel();
+    void updateSettings({ debugPanel: false });
+  });
+  header.append(title, close);
+
+  const meta = document.createElement('p');
+  meta.className = 'meta';
+  meta.dataset.testid = 'debug-meta';
+  meta.textContent = 'Collecting… a new vector every 5 seconds.';
+
+  const table = document.createElement('table');
+  table.innerHTML = '<caption class="meta" style="text-align:left">Raw value and normalised value (bar, 0–1)</caption>'
+    + '<thead><tr><th scope="col">Feature</th><th scope="col">Raw</th><th scope="col">Normalised</th></tr></thead>';
+  const body = document.createElement('tbody');
+  for (const name of FEATURE_NAMES) {
+    const row = document.createElement('tr');
+    row.dataset.feature = name;
+    row.title = FEATURE_SPECS[name].description;
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = name;
+    const raw = document.createElement('td');
+    raw.className = 'num raw';
+    raw.textContent = '–';
+    const bar = document.createElement('td');
+    bar.innerHTML = '<div class="bar" role="img" aria-label="0 %"><span style="width:0%"></span></div>';
+    row.append(label, raw, bar);
+    body.append(row);
+  }
+  table.append(body);
+  panel.append(header, meta, table);
+  root.append(style, panel);
+}
+
+export function showDebugPanel(): void {
+  const root = ensureShadowRoot(KEY);
+  if (root.childElementCount === 0) build(root);
+}
+
+export function hideDebugPanel(): void {
+  removeShadowHost(KEY);
+}
+
+export function isDebugPanelShown(): boolean {
+  return getShadowHost(KEY) !== null;
+}
+
+/** Writes a new vector into the table (does nothing when the panel is hidden). */
+export function updateDebugPanel(vector: FeatureVector): void {
+  const root = getShadowHost(KEY)?.shadowRoot;
+  if (!root) return;
+  FEATURE_NAMES.forEach((name, index) => {
+    const row = root.querySelector(`tr[data-feature="${name}"]`);
+    if (!row) return;
+    const normalised = vector.normalised[index] ?? 0;
+    const percent = Math.round(normalised * 100);
+    row.querySelector('.raw')!.textContent = formatValue(vector.raw[name]);
+    const bar = row.querySelector<HTMLElement>('.bar')!;
+    bar.setAttribute('aria-label', `${percent} %`);
+    bar.querySelector('span')!.style.width = `${percent}%`;
+  });
+  const meta = root.querySelector('[data-testid="debug-meta"]');
+  if (meta) {
+    meta.textContent = `Updated ${new Date(vector.t).toLocaleTimeString()} · ${vector.visibleWords} words on screen · window: last 60 s`;
+  }
+}
