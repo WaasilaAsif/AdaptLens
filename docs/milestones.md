@@ -74,3 +74,27 @@
 - Flesch is English-only; zoom detection also fires on moving between monitors with different
   scaling; scroll-back thresholds need tuning from pilot data (see decisions.md M3 limits).
 - Pause-on-site (`pausedSites`) does not stop sensing yet: that setting has no UI until M6.
+
+## M4 — User model and prediction (2026-12-08)
+
+**Done**
+- Struggle classifier (logistic regression, `src/intelligence/classifier.ts`) with weights bundled
+  from `ml/weights.json`; validated on load and in tests.
+- Page-difficulty prediction on load from the 4 page measures.
+- Shipped weights are a documented **hand-set prior** (no pilot data yet). `ml/train.py`
+  (numpy + scikit-learn) trains both models from dashboard exports, prints cross-validated
+  accuracy / F1 / ROC AUC / confusion matrix, and refuses tiny datasets; `--selftest` checks it on
+  synthetic data.
+- User model: optional traits (onboarding + dashboard, clearable), learned keep/undo counts per
+  site category and adaptation, current struggle state per tab (smoothed, with hysteresis).
+- Cold-start rules from traits and site category (`rules.ts`).
+- Site category heuristic: news / docs / forum / other with reasons.
+- Feature panel shows struggle %, bucket, page difficulty, site category and model source.
+- Tests: unit 122 (28 new); E2E 22 (onboarding traits and panel prediction added to existing tests).
+
+**To do with the team**
+- Run the pilot (labelling mode), export, `python ml/train.py ml/data/pilot/*.json`, rebuild.
+
+**Known issues**
+- Hand-set weights are a guess until trained; thresholds and prior sizes are reasoned, not fitted.
+- Site categories are rule-based; misfiled sites can be fixed by extending the host list.

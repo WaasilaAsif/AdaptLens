@@ -43,6 +43,35 @@ export interface StorageShape {
   adaptations: Partial<InterventionOptions>;
   /** Answers collected in labelling mode, with the features at that moment. */
   labels: LabelledSample[];
+  /** What AdaptLens knows about the user: stated traits and learned preferences (M4). */
+  userModel: StoredUserModel;
+}
+
+// ---------------------------------------------------------------------------
+// User model (M4). See src/intelligence/user-model.ts.
+
+/**
+ * Reading needs the user may state in onboarding (all optional). Kept vague on
+ * purpose: they describe what helps, not a diagnosis.
+ */
+export type Trait = 'reading-difficulty' | 'attention' | 'low-vision';
+export const TRAITS: readonly Trait[] = ['reading-difficulty', 'attention', 'low-vision'];
+
+/** Kind of site, used as context for learned preferences (M5 bandit). */
+export type SiteCategory = 'news' | 'docs' | 'forum' | 'other';
+export const SITE_CATEGORIES: readonly SiteCategory[] = ['news', 'docs', 'forum', 'other'];
+
+/** How often an adaptation was kept or undone in one site category (learned, M5/M6). */
+export interface PreferenceCounts {
+  kept: number;
+  undone: number;
+}
+
+export interface StoredUserModel {
+  version: 1;
+  traits: Trait[];
+  /** Learned counts only; the cold-start prior from the traits is added when read. */
+  preferences: Partial<Record<SiteCategory, Partial<Record<InterventionId, PreferenceCounts>>>>;
 }
 
 /**

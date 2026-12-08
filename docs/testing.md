@@ -1,7 +1,8 @@
 # AdaptLens — manual test plan
 
 Covers everything built so far (M1 scaffold, M2 interventions, shared adaptations
-across tabs, placeholder icon, M3 sensing and labelling mode). Add a section per milestone as features land.
+across tabs, placeholder icon, M3 sensing and labelling mode, M4 user model and
+prediction). Add a section per milestone as features land.
 
 Each test has an ID so you can note results in a PR or in `milestones.md`
 (e.g. "FM-04 fails on Reddit: sidebar not hidden"). Tick **Pass / Fail / Note**.
@@ -275,6 +276,42 @@ The export format is documented in `ml/collect/README.md`.
 
 ---
 
+## 11c. User model and prediction (M4)
+
+Uses the feature panel (popup → Research tools → Show the feature panel).
+The "Prediction" box at the top of the panel is what this section checks.
+
+| ID | Steps | Expected |
+|---|---|---|
+| UM-01 | Fresh install (remove + Load unpacked), click **Turn on AdaptLens**. | Below the confirmation: "What helps you read? (optional)" with three checkboxes, none ticked. |
+| UM-02 | Tick "I get distracted easily…", reload the onboarding tab. | Still ticked (saved). **Clear my answers** unticks all. |
+| UM-03 | Keyboard only: Tab through the three checkboxes, Space to tick. | All reachable, visible focus ring, labels read by a screen reader with their hint. |
+| UM-04 | Dashboard → "Your reading needs". | Same answers as onboarding; changing them here changes them there. |
+| UM-05 | Open the dense article with the panel on. | **Model**: hand-set prior. **Page difficulty** shows at once, high (over 60 %). **Site category**: other (no clear signals). |
+| UM-06 | Open http://localhost:5500/index.html. | Page difficulty clearly lower than on the dense article. |
+| UM-07 | On the dense article, wait 5 s. | **Struggling now** changes from "no reading yet" to "NN % → ok/maybe/struggling (latest NN %)". |
+| UM-08 | Scroll back up 3–4 times in 20 s, select a sentence, zoom in once. Watch for 30 s. | The latest value jumps first; the smoothed % follows over 2–3 updates; the bucket goes to "maybe" or "struggling". |
+| UM-09 | Then read calmly downwards (no scroll-backs) for 60–90 s. | Smoothed % falls; "struggling" ends only once clearly below the threshold (it does not flicker on and off). |
+| UM-10 | Open MDN (developer.mozilla.org), a BBC article, and a Reddit thread. | Categories: docs, news, forum, each with "known site". |
+| UM-11 | Open a docs page not on the known list (e.g. a readthedocs project under another domain or a `docs.` subdomain). | Category docs, with reasons such as "docs-style address", "code blocks". |
+| UM-12 | On the SPA sample, click its navigation buttons. | Page difficulty and struggle state restart after the next update (new "page"). |
+
+Training check (team, after the pilot):
+
+```powershell
+python ml/train.py --selftest
+```
+
+```powershell
+python ml/train.py ml/data/pilot/*.json
+```
+
+The first prints "selftest passed". The second prints accuracy against the
+"always guess" baseline and writes `ml/weights.json` with `"source": "trained"`.
+After `npm run build`, the panel's **Model** row says `trained`.
+
+---
+
 ## 12. Automated tests (run before every commit)
 
 ```powershell
@@ -289,7 +326,10 @@ npm run check:undo
   sanitising, SPA observer, shared adaptations, focus-session timing, M3
   signals (syllables/Flesch, scroll-back detector, window summary, layout
   measures, distraction count, normalisation, label storage cap, export file,
-  labelling-question timing).
+  labelling-question timing), M4 (sigmoid and weights validation, shipped
+  classifier sanity, train.py feature list in sync, cold-start rules, learned
+  preferences, smoothing and hysteresis, site categories, traits storage).
+- `python ml/train.py --selftest`: the training script on synthetic data.
 - `npm run test:e2e`: builds, then drives Playwright's Chromium with the
   extension loaded: consent flow, every intervention from the real popup on
   every sample, SPA re-renders, keyboard use of reader view, adaptations

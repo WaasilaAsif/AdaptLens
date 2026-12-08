@@ -5,6 +5,7 @@
 import { FEATURE_NAMES, FEATURE_SPECS } from '../../shared/feature-schema';
 import { updateSettings } from '../../shared/storage';
 import type { FeatureVector } from '../sensing/features';
+import type { Prediction } from '../prediction';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 
 const KEY = 'debug-panel';
@@ -27,6 +28,9 @@ const CSS = `
   .bar { width: 70px; height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; }
   .bar > span { display: block; height: 100%; background: #1a5fd0; }
   .meta { margin: 4px 0 0; color: #444; }
+  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; padding: 6px; background: #f2f6fd; border-radius: 6px; }
+  dl.prediction dt { font-weight: 600; }
+  dl.prediction dd { margin: 0; font-variant-numeric: tabular-nums; }
   @media (prefers-color-scheme: dark) {
     .panel { background: #1e1e1e; color: #eee; border-color: #999; }
     button { background: #333; color: #eee; border-color: #999; }
@@ -34,6 +38,7 @@ const CSS = `
     .meta { color: #bbb; }
     .bar { background: #444; }
     .bar > span { background: #7fb0ff; }
+    dl.prediction { background: #263042; }
   }
 `;
 
@@ -70,6 +75,23 @@ function build(root: ShadowRoot): void {
   meta.dataset.testid = 'debug-meta';
   meta.textContent = 'Collecting… a new vector every 5 seconds.';
 
+  const prediction = document.createElement('dl');
+  prediction.className = 'prediction';
+  prediction.setAttribute('aria-label', 'Prediction');
+  for (const [key, label] of [
+    ['struggle', 'Struggling now'],
+    ['page', 'Page difficulty'],
+    ['category', 'Site category'],
+    ['model', 'Model'],
+  ] as const) {
+    const term = document.createElement('dt');
+    term.textContent = label;
+    const value = document.createElement('dd');
+    value.dataset.prediction = key;
+    value.textContent = '–';
+    prediction.append(term, value);
+  }
+
   const table = document.createElement('table');
   table.innerHTML = '<caption class="meta" style="text-align:left">Raw value and normalised value (bar, 0–1)</caption>'
     + '<thead><tr><th scope="col">Feature</th><th scope="col">Raw</th><th scope="col">Normalised</th></tr></thead>';
@@ -90,7 +112,7 @@ function build(root: ShadowRoot): void {
     body.append(row);
   }
   table.append(body);
-  panel.append(header, meta, table);
+  panel.append(header, meta, prediction, table);
   root.append(style, panel);
 }
 
@@ -107,19 +129,39 @@ export function isDebugPanelShown(): boolean {
   return getShadowHost(KEY) !== null;
 }
 
-/** Writes a new vector into the table (does nothing when the panel is hidden). */
-export function updateDebugPanel(vector: FeatureVector): void {
+const percent = (value: number) => `${Math.round(value * 100)} %`;
+
+function writePrediction(root: ShadowRoot, prediction: Prediction): void {
+  const set = (key: string, text: string) => {
+    const element = root.querySelector(`[data-prediction="${key}"]`);
+    if (element) element.textContent = text;
+  };
+  const { struggle } = prediction;
+  set(
+    'struggle',
+    struggle.updates === 0
+      ? 'no reading yet'
+      : `${percent(struggle.probability)} → ${struggle.bucket} (latest ${percent(struggle.lastRaw)})`,
+  );
+  set('page', prediction.pageDifficulty === null ? '–' : percent(prediction.pageDifficulty));
+  set('category', `${prediction.category.category} (${prediction.category.reasons.join(', ')})`);
+  set('model', prediction.modelSource);
+}
+
+/** Writes a new vector (and prediction) into the panel (does nothing when it is hidden). */
+export function updateDebugPanel(vector: FeatureVector, prediction: Prediction | null = null): void {
   const root = getShadowHost(KEY)?.shadowRoot;
   if (!root) return;
+  if (prediction) writePrediction(root, prediction);
   FEATURE_NAMES.forEach((name, index) => {
     const row = root.querySelector(`tr[data-feature="${name}"]`);
     if (!row) return;
     const normalised = vector.normalised[index] ?? 0;
-    const percent = Math.round(normalised * 100);
+    const width = Math.round(normalised * 100);
     row.querySelector('.raw')!.textContent = formatValue(vector.raw[name]);
     const bar = row.querySelector<HTMLElement>('.bar')!;
-    bar.setAttribute('aria-label', `${percent} %`);
-    bar.querySelector('span')!.style.width = `${percent}%`;
+    bar.setAttribute('aria-label', `${width} %`);
+    bar.querySelector('span')!.style.width = `${width}%`;
   });
   const meta = root.querySelector('[data-testid="debug-meta"]');
   if (meta) {

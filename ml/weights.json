@@ -1,1 +1,33 @@
-{ "_note": "Placeholder. ml/train.py writes real weights here in M4." }
+{
+  "format": "adaptlens-weights",
+  "formatVersion": 1,
+  "source": "hand-set prior",
+  "note": "Hand-set starting weights, used until pilot data exists. Signs follow the reading research in docs/decisions.md (M4). Run `python ml/train.py ml/data/pilot/*.json` to replace them with trained weights.",
+  "featureVersion": 1,
+  "struggle": {
+    "featureNames": [
+      "scrollBacksPerMin",
+      "secondsPer100Words",
+      "meanParagraphDwellSec",
+      "zoomChanges",
+      "zoomLevel",
+      "selections",
+      "tabSwitches",
+      "hiddenFraction",
+      "idleFraction",
+      "textDensity",
+      "avgLineLengthChars",
+      "fleschPage",
+      "fleschSection",
+      "distractions"
+    ],
+    "weights": [2.5, 2.0, 0.5, 1.0, 0.5, 0.8, 0.8, 0.0, 0.3, 0.8, 1.2, -1.0, -1.5, 1.0],
+    "bias": -2.0
+  },
+  "page": {
+    "featureNames": ["textDensity", "avgLineLengthChars", "fleschPage", "distractions"],
+    "weights": [1.0, 2.0, -3.0, 1.5],
+    "bias": 0.0
+  },
+  "metrics": null
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { buildLabelExport, exportFileName, summariseLabels } from '../shared/labels';
 import { clearLabels, getLabels, getSettings, onLabelsChanged, onSettingsChanged } from '../shared/storage';
 import type { LabelledSample, Settings } from '../shared/types';
+import { TraitsForm } from '../onboarding/TraitsForm';
 
 // M3: labelled data from labelling mode (summary, export, delete).
 // M6 adds: learned preferences per category, bandit success rates, reset,
@@ -20,6 +21,10 @@ export function Dashboard() {
       <p className="muted">
         This page will show what AdaptLens has learned and let you reset, export or delete it.
       </p>
+      <section aria-labelledby="needs-heading">
+        <h2 id="needs-heading">Your reading needs</h2>
+        <TraitsForm headingLevel={3} />
+      </section>
       <LabelledData />
       <section aria-labelledby="settings-heading">
         <h2 id="settings-heading">Current settings</h2>

@@ -79,3 +79,10 @@ select { font: inherit; padding: 2px 4px; color: var(--fg); background: var(--bg
 .dashboard .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .dashboard table { border-collapse: collapse; }
 .dashboard th, .dashboard td { text-align: left; padding: 2px 12px 2px 0; }
+
+/* Stated needs (onboarding, dashboard) */
+.traits { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 1rem 1rem; margin: 1rem 0; }
+.traits legend h2, .traits legend h3 { margin: 0; font-size: 1.1rem; }
+.traits .trait { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.6rem 0; }
+.traits .trait input { margin-top: 0.3rem; }
+.traits .hint { display: block; }

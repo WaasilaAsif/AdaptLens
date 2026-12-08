@@ -197,3 +197,142 @@ adaptation changes the page.
   classifier, combined with the other signals.
 - **Labels are subjective** and come from a small pilot (the team and
   friends). The classifier will reflect these people, not all users.
+
+## M4 — user model and prediction (2026-12-08)
+
+The pipeline on every tab: features every 5 s (M3) → **classifier** →
+**current state** in the **user model**. Site category and page difficulty
+are computed once per page. M4 only predicts. Acting on a prediction is M5
+(bandit and controller). Everything is visible live in the feature panel.
+
+### classifier.ts — struggle classifier and page difficulty
+
+**What it does.** It turns the 14 normalised features into a probability that
+the reader is struggling right now. It also turns the 4 page-only features
+(text density, line length, Flesch of the page, distractions) into a "page
+difficulty" guess when the page loads, before any reading.
+
+**Why logistic regression.** It is small enough to explain in a viva and to
+check by hand. It needs little data (we will have a few hundred answers, not
+thousands). It runs as one dot product, so it costs nothing every 5 s. Each
+weight is readable: a positive weight means that feature points towards
+"struggling".
+
+**The maths in plain words.**
+- score = bias + Σ weightᵢ × featureᵢ (each feature already scaled to 0–1).
+- probability = 1 / (1 + e^(−score)). This is the sigmoid: score 0 → 50 %,
+  +2 → 88 %, −2 → 12 %.
+- Training (`ml/train.py`, scikit-learn) picks the weights that make the
+  labelled answers most likely. This is maximum likelihood with a little L2
+  regularisation (C = 1), so no single weight grows huge on a small dataset.
+- `class_weight="balanced"` counts the rarer answer (usually "hard") more, so
+  the model cannot score well by always saying "fine".
+- Metrics come from 5-fold cross-validation: each answer is predicted by a
+  model that never saw it. The script prints accuracy next to the
+  "always guess the common answer" baseline, F1, ROC AUC and the confusion
+  matrix.
+
+**Starting weights (no pilot data yet).** `ml/weights.json` ships hand-set
+weights (`"source": "hand-set prior"`) until the pilot data is trained. The
+signs come from the reading literature. Re-reading (scroll-backs), slow
+reading per word, zooming, selecting text, long lines, dense text,
+distractions and leaving the tab point up; a higher Flesch score (easier
+text) points down. Hidden time has weight 0, because being away is not
+struggling. The bias −2 gives a calm reader on an easy page about 10–20 %.
+`train.py` refuses to replace them with fewer than 30 answers or fewer than
+8 of either kind, unless `--force`.
+
+**Safety.** `validateWeights` checks the file format, the feature version,
+that the feature names and weight counts match, and that every number is
+finite. A unit test also checks that `train.py`'s feature list matches the
+extension's. A bad training run therefore fails the tests, not silently in
+the browser.
+
+**Limits.**
+- Linear: it cannot learn "long lines only matter when the text is also
+  hard" (interactions), unless we add such a feature.
+- It is trained on a small pilot (the team and friends), so it reflects those
+  readers. Per-user learning happens in the bandit (M5), not here.
+- The hand-set weights are an educated guess, not evidence. The README's user
+  study is where accuracy is actually measured.
+- Page difficulty uses the same "hard" labels as struggle, so it predicts
+  "this page tends to be labelled hard", not an objective difficulty.
+
+### user-model.ts (+ rules.ts) — traits, learned preferences, current state
+
+**What it holds.**
+1. **Traits:** what the user said in the optional "What helps you read?"
+   step: reading takes extra effort / easily distracted / small or
+   low-contrast text is hard. Stored in `chrome.storage.local`, and can be
+   changed or cleared in onboarding or on the dashboard. The wording
+   describes needs, not diagnoses.
+2. **Learned preferences:** for each site category (news, docs, forum,
+   other) and each adaptation, how often it was *kept* and *undone*. M4
+   creates the structure; M5/M6 fill it from accept/undo.
+3. **Current state:** the smoothed struggle probability and a bucket
+   (`ok` / `maybe` / `struggling`) for this tab. It is kept in memory only,
+   because it describes a moment, not the person.
+
+**Cold-start rules (rules.ts), in plain words.** A new user has no history,
+so every adaptation would look equal. The rules give each one imagined past
+outcomes ("pseudo-counts"), starting from 1 kept and 1 undone, which is
+neutral (50 %). Each trait adds imagined "kept" outcomes:
+- reading effort → reading profile +3, ruler +2, reader view +1;
+- distraction → focus mode +3, reader view +2, ruler +1;
+- low vision → low-vision mode +4, reading profile +1.
+
+Site categories nudge everyone: on news pages focus mode and reader view get
++1 kept; on docs reader view gets +1 undone, and on forums +2 undone (reader
+view breaks threads).
+
+The preference score is kept ÷ (kept + undone): the mean of a Beta
+distribution. M5's Thompson sampling draws from the same Beta instead of
+taking its mean. These priors are small on purpose. Six real undos turn a
+low-vision user's 83 % for low-vision mode on docs into under 50 % (unit
+tested). So a wrong guess corrects itself quickly, and learning is per
+category.
+
+Users who stated a need get "struggling" at 60 % instead of 65 %, because
+missing a struggle costs them more than an unneeded suggestion. When AdaptLens
+picks a reading profile itself, "reading effort" maps to the
+dyslexia-friendly preset, low vision to "spacious", others to "comfortable".
+
+**Smoothing and hysteresis (current state).**
+- Raw predictions jump around, so the state is an exponential moving average:
+  new = old + 0.3 × (prediction − old). The first prediction is taken as is.
+  With a vector every 5 s, a real change shows fully after about 15–20 s, and
+  one odd vector moves the average by at most 30 % of its jump (unit tested:
+  one 0.95 among 0.1s does not flip the state).
+- Buckets: below 40 % `ok`, then `maybe`, and from the threshold (65 %, or
+  60 % with traits) `struggling`. Leaving `struggling` needs the average to
+  drop 15 points below the threshold (hysteresis), so the state, and later
+  the suggestions, do not flicker at the border.
+- With no reading text on screen, the state is left unchanged. A
+  single-page app navigation (address change) resets the page guesses.
+
+**Limits.**
+- Traits are self-reported and coarse (3 checkboxes). Many users will tick
+  none; then everything rests on learning.
+- Preferences are per category, not per site: a user who loves focus mode on
+  one news site but not another is averaged.
+- Prior sizes (1–4) and thresholds (0.4 / 0.65 / 0.15) are reasoned
+  choices, not fitted. The study can tune them.
+- The struggle state resets on every page load (by design: it is "now").
+
+### site-category.ts
+
+Well-known hostnames decide straight away (subdomains included,
+look-alikes not). Otherwise the address and page structure add points.
+- **docs:** `docs.` subdomains, `/docs/` paths, code blocks, big navigation,
+  anchored headings.
+- **news:** publish-date meta, `og:type=article`, bylines, NewsArticle schema,
+  `/2026/12/` paths.
+- **forum:** forum schema, many comment/reply elements, voting, `/t/` or
+  `/questions/` paths.
+
+The highest score wins if it reaches 2 points (ties: forum > docs > news,
+because those signals are more specific). Otherwise the page is "other".
+Reasons are shown in the feature panel. Only tags, attributes and the address
+are read, never page text. Limit: it is rule-based and will misfile some
+sites. The list of known hosts is short and can grow from the real-site
+checks in M7.

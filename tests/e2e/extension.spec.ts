@@ -74,6 +74,16 @@ test('onboarding consent turns AdaptLens on', async () => {
   await page.goto(extensionPage(handle.extensionId, 'onboarding'));
   await page.getByTestId('consent-button').click();
   await expect(page.getByTestId('onboarding-done')).toBeVisible();
+
+  // M4: optional stated needs, saved on the device and clearable.
+  await expect(page.getByRole('group', { name: 'What helps you read? (optional)' })).toBeVisible();
+  await page.getByTestId('trait-attention').check();
+  const traits = () =>
+    handle.worker.evaluate(async () => ((await chrome.storage.local.get('userModel')).userModel as { traits: string[] } | undefined)?.traits ?? []);
+  await expect.poll(traits).toEqual(['attention']);
+  await page.getByTestId('clear-traits').click();
+  await expect.poll(traits).toEqual([]);
+  await expect(page.getByTestId('trait-attention')).not.toBeChecked();
   await page.close();
 });
 

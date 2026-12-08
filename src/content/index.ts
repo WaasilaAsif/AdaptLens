@@ -1,5 +1,5 @@
-// Content script entry. Wires sensing → engine → interventions (the engine
-// arrives in M4–M5). It runs on every page from install, but stays inert
+// Content script entry. Wires sensing → prediction (M4) → interventions. The
+// adaptation engine that acts on predictions arrives in M5. It runs on every page from install, but stays inert
 // until the user has given consent in onboarding, so nothing happens before that.
 import { isTabMessage, sendToBackground, type TabMessage, type TabResponseFor } from '../shared/messages';
 import {
@@ -22,6 +22,7 @@ import {
 import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing } from './sensing/features';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
+import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
 
 let started = false;
 
@@ -70,7 +71,8 @@ function afterInterventionsChanged(): void {
 function applyResearchSettings(settings: Settings): void {
   if (settings.debugPanel && !isDebugPanelShown()) {
     showDebugPanel();
-    updateDebugPanel(computeVectorNow()); // fill it straight away instead of after 5 s
+    // Fill it straight away instead of after 5 s (without counting an extra vector).
+    updateDebugPanel(computeVectorNow(), currentPrediction());
   } else if (!settings.debugPanel) {
     hideDebugPanel();
   }
@@ -105,8 +107,11 @@ async function start(): Promise<void> {
 
   // Sensing only keeps numbers in memory for the last minute; nothing is stored
   // unless the user answers a labelling question.
+  await startPrediction();
   startSensing();
-  onFeatureVector(updateDebugPanel);
+  // Page difficulty is predicted as soon as the page is measured, before reading starts.
+  predictPageOnLoad(computeVectorNow());
+  onFeatureVector((vector) => updateDebugPanel(vector, onVector(vector)));
   applyResearchSettings(await getSettings());
   onSettingsChanged(applyResearchSettings);
 

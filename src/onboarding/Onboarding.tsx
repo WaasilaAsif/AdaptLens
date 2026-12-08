@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { getSettings, updateSettings } from '../shared/storage';
+import { TraitsForm } from './TraitsForm';
 
-// M1: minimal consent step so the loop can be tested end to end.
-// M6 adds stated needs (traits) and the full permission explanations.
+// M1: consent step. M4: optional stated needs (traits) after consent.
+// M6 polishes the flow and the permission explanations.
 export function Onboarding() {
   const [consented, setConsented] = useState(false);
 
@@ -42,10 +43,13 @@ export function Onboarding() {
       <p>AdaptLens makes no network requests and has no account.</p>
 
       {consented ? (
-        <p role="status" data-testid="onboarding-done">
-          AdaptLens is on. You can close this tab. Pages that were already open start using it
-          straight away.
-        </p>
+        <>
+          <p role="status" data-testid="onboarding-done">
+            AdaptLens is on. Pages that were already open start using it straight away.
+          </p>
+          <TraitsForm />
+          <p>You can close this tab when you are done.</p>
+        </>
       ) : (
         <button type="button" onClick={() => void turnOn()} data-testid="consent-button">
           Turn on AdaptLens

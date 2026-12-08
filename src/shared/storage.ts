@@ -5,6 +5,8 @@ import type {
   LabelledSample,
   Settings,
   StorageShape,
+  StoredUserModel,
+  Trait,
 } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +22,7 @@ const DEFAULTS: StorageShape = {
   settings: DEFAULT_SETTINGS,
   adaptations: {},
   labels: [],
+  userModel: { version: 1, traits: [], preferences: {} },
 };
 
 /** Oldest answers are dropped beyond this, to stay far below Chrome's 10 MB storage quota. */
@@ -127,6 +130,29 @@ export function onLabelsChanged(listener: (labels: LabelledSample[]) => void): (
     const change = changes.labels;
     if (area !== 'local' || change === undefined) return;
     listener((change.newValue as LabelledSample[] | undefined) ?? []);
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// User model (M4): stated traits and learned preferences.
+
+export async function getUserModel(): Promise<StoredUserModel> {
+  return getItem('userModel');
+}
+
+export async function setTraits(traits: Trait[]): Promise<void> {
+  // Sorted and de-duplicated so the same answers always store the same value.
+  const next = { ...(await getUserModel()), traits: [...new Set(traits)].sort() };
+  await setItem('userModel', next);
+}
+
+export function onUserModelChanged(listener: (model: StoredUserModel) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.userModel;
+    if (area !== 'local' || change === undefined) return;
+    listener((change.newValue as StoredUserModel | undefined) ?? structuredClone(DEFAULTS.userModel));
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
