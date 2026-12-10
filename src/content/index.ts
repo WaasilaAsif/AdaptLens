@@ -1,6 +1,7 @@
-// Content script entry. Wires sensing → prediction (M4) → interventions. The
-// adaptation engine that acts on predictions arrives in M5. It runs on every page from install, but stays inert
-// until the user has given consent in onboarding, so nothing happens before that.
+// Content script entry. Wires sensing (M3) → prediction (M4) → adaptation
+// engine (M5) → interventions (M2). It runs on every page from install, but
+// stays inert until the user has given consent in onboarding, and does nothing
+// at all on sites the user paused.
 import { isTabMessage, sendToBackground, type TabMessage, type TabResponseFor } from '../shared/messages';
 import {
   getAdaptations,
@@ -9,7 +10,7 @@ import {
   onSettingsChanged,
   setAdaptation,
 } from '../shared/storage';
-import { isPerTab, type InterventionId, type Settings } from '../shared/types';
+import { isPerTab, type InterventionId, type InterventionState, type Settings } from '../shared/types';
 import { onInterventionsChanged } from './interventions/contract';
 import { startObserver, stopObserver } from './interventions/observer';
 import {
@@ -18,24 +19,45 @@ import {
   refreshActive,
   syncWithSaved,
   toggleIntervention,
+  undoAll,
 } from './interventions/registry';
-import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing } from './sensing/features';
+import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing, stopSensing } from './sensing/features';
+import { reportBadge } from './ui/badge';
+import { lastEngineChange, noteSwitchedOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
 
 let started = false;
+/** Running = consented and not paused here. */
+let running = false;
+let paused = false;
+let predictionStarted = false;
+
+function isPausedHere(settings: Settings): boolean {
+  return settings.pausedSites.includes(location.hostname);
+}
+
+/** What the popup is told about this tab. */
+function pageState(): InterventionState {
+  return { ...getInterventionState(paused), lastChange: lastEngineChange() };
+}
 
 function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type']] {
   switch (message.type) {
     case 'PING_CONTENT':
       return { ok: true };
     case 'GET_INTERVENTIONS':
-      return getInterventionState();
+      return pageState();
     case 'TOGGLE_INTERVENTION': {
+      if (!running) {
+        const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
+        return { ...pageState(), ok: false, reason };
+      }
       const result = toggleIntervention(message.id, message.on, message.options);
+      if (!message.on) noteSwitchedOff(message.id);
       afterInterventionsChanged();
-      return { ...getInterventionState(), ok: result.ok, reason: result.ok ? undefined : result.reason };
+      return { ...pageState(), ok: result.ok, reason: result.ok ? undefined : result.reason };
     }
   }
 }
@@ -46,7 +68,7 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
  * adaptations so every other tab switches them off too.
  */
 function onEndedHere(endedId?: InterventionId): void {
-  if (endedId !== undefined && !isPerTab(endedId)) {
+  if (endedId !== undefined && !isPerTab(endedId) && !paused) {
     setAdaptation(endedId, null).catch((error: unknown) =>
       console.error('AdaptLens: could not save that an adaptation ended', error),
     );
@@ -62,9 +84,7 @@ function afterInterventionsChanged(): void {
   // The observer only runs while something is applied, so idle pages pay nothing.
   if (count > 0) startObserver(refreshActive);
   else stopObserver();
-  sendToBackground({ type: 'SET_BADGE', count }).catch(() => {
-    // The service worker may be restarting; the badge catches up on the next change.
-  });
+  reportBadge({ count, byAdaptLens: getInterventionState().local.length, paused });
 }
 
 /** Research tools from the popup: the debug panel and labelling mode (both off by default). */
@@ -72,12 +92,67 @@ function applyResearchSettings(settings: Settings): void {
   if (settings.debugPanel && !isDebugPanelShown()) {
     showDebugPanel();
     // Fill it straight away instead of after 5 s (without counting an extra vector).
-    updateDebugPanel(computeVectorNow(), currentPrediction());
+    updateDebugPanel(computeVectorNow(), currentPrediction(), lastEngineDecision());
   } else if (!settings.debugPanel) {
     hideDebugPanel();
   }
   if (settings.labellingMode) startLabelling(settings.labellingIntervalSec);
   else stopLabelling();
+}
+
+/** Starts everything on this page: saved adaptations, sensing, prediction, the engine. */
+async function activate(settings: Settings): Promise<void> {
+  if (running) return;
+  running = true;
+  // Adaptations switched on in the popup apply to every tab, including ones
+  // opened later, so the user does not have to switch them on again per tab.
+  syncWithSaved(await getAdaptations());
+  afterInterventionsChanged();
+
+  // Sensing only keeps numbers in memory for the last minute; nothing is stored
+  // unless the user answers a labelling question.
+  if (!predictionStarted) {
+    predictionStarted = true;
+    await startPrediction();
+  }
+  startSensing();
+  // Page difficulty is predicted as soon as the page is measured, before reading starts.
+  predictPageOnLoad(computeVectorNow());
+  await startEngine({ afterChange: afterInterventionsChanged }, settings.automationLevel);
+  applyResearchSettings(settings);
+}
+
+/** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
+function deactivate(): void {
+  if (!running) return;
+  running = false;
+  stopEngine();
+  stopSensing();
+  stopLabelling();
+  hideDebugPanel();
+  undoAll();
+  afterInterventionsChanged();
+}
+
+/**
+ * Runs AdaptLens here only while the user has consented and has not paused this
+ * site. "Delete everything" on the dashboard removes consent, so every tab
+ * undoes its changes at once.
+ */
+function onSettings(settings: Settings): void {
+  paused = isPausedHere(settings);
+  const shouldRun = settings.consented && !paused;
+  if (shouldRun && !running) {
+    void activate(settings);
+    return;
+  }
+  if (!shouldRun) {
+    if (running) deactivate();
+    else afterInterventionsChanged(); // keeps the badge right (e.g. "paused")
+    return;
+  }
+  setAutomationLevel(settings.automationLevel);
+  applyResearchSettings(settings);
 }
 
 async function start(): Promise<void> {
@@ -96,26 +171,22 @@ async function start(): Promise<void> {
   // sync below sets the right count afterwards.
   await sendToBackground({ type: 'CONTENT_READY', url: location.href });
 
-  // Adaptations switched on in the popup apply to every tab, including ones
-  // opened later, so the user does not have to switch them on again per tab.
-  syncWithSaved(await getAdaptations());
-  afterInterventionsChanged();
   onAdaptationsChanged((saved) => {
+    if (!running) return;
     syncWithSaved(saved);
     afterInterventionsChanged();
   });
+  onFeatureVector((vector) => {
+    const prediction = onVector(vector);
+    if (prediction) onEnginePrediction(prediction, vector);
+    updateDebugPanel(vector, prediction, lastEngineDecision());
+  });
 
-  // Sensing only keeps numbers in memory for the last minute; nothing is stored
-  // unless the user answers a labelling question.
-  await startPrediction();
-  startSensing();
-  // Page difficulty is predicted as soon as the page is measured, before reading starts.
-  predictPageOnLoad(computeVectorNow());
-  onFeatureVector((vector) => updateDebugPanel(vector, onVector(vector)));
-  applyResearchSettings(await getSettings());
-  onSettingsChanged(applyResearchSettings);
+  const settings = await getSettings();
+  onSettings(settings);
+  onSettingsChanged(onSettings);
 
-  console.info('AdaptLens active');
+  console.info(paused ? 'AdaptLens paused on this site' : 'AdaptLens active');
 }
 
 async function main(): Promise<void> {

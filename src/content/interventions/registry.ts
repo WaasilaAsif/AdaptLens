@@ -31,10 +31,17 @@ function applyWithOptions<K extends InterventionId>(id: K, rawOptions: unknown):
   return intervention.apply(mergeOptions(base, rawOptions));
 }
 
+/**
+ * Adaptations AdaptLens applied by itself on this tab (M5). They are not saved
+ * for all tabs, so syncing with the saved adaptations must leave them alone.
+ */
+const localIds = new Set<InterventionId>();
+
 /** Turns one intervention on (with optional partial options) or off. */
 export function toggleIntervention(id: InterventionId, on: boolean, rawOptions?: unknown): ApplyResult {
   if (!on) {
     interventions[id].undo();
+    localIds.delete(id);
     return { ok: true };
   }
   try {
@@ -46,17 +53,36 @@ export function toggleIntervention(id: InterventionId, on: boolean, rawOptions?:
   }
 }
 
+/** Applies an adaptation on this tab only (an automatic change or an accepted suggestion). */
+export function applyLocally(id: InterventionId, rawOptions?: unknown): ApplyResult {
+  const wasActive = interventions[id].isActive();
+  const result = toggleIntervention(id, true, rawOptions);
+  // Something already on (e.g. switched on in the popup) stays the user's, not ours.
+  if (result.ok && !wasActive) localIds.add(id);
+  return result;
+}
+
+export function isLocal(id: InterventionId): boolean {
+  return localIds.has(id) && interventions[id].isActive();
+}
+
 export function activeIds(): InterventionId[] {
   return INTERVENTION_IDS.filter((id) => interventions[id].isActive());
 }
 
-export function getInterventionState(): InterventionState {
+export function getInterventionState(paused = false): InterventionState {
   const options: Partial<InterventionOptions> = {};
   for (const id of activeIds()) {
     // Each entry is typed by its own id; the cast only tells TypeScript that the pairing holds.
     (options as Record<InterventionId, unknown>)[id] = interventions[id].currentOptions();
   }
-  return { active: activeIds(), options };
+  return {
+    active: activeIds(),
+    options,
+    local: activeIds().filter(isLocal),
+    hostname: location.hostname,
+    paused,
+  };
 }
 
 export function refreshActive(): void {
@@ -65,17 +91,24 @@ export function refreshActive(): void {
 
 export function undoAll(): void {
   for (const id of INTERVENTION_IDS) interventions[id].undo();
+  localIds.clear();
 }
 
 /**
  * Makes this page match the adaptations saved for all tabs: applies saved ones
  * (or updates their options) and undoes ones that are no longer saved.
- * Reader view is per tab and is left alone.
+ * Reader view is per tab and is left alone, and so are adaptations AdaptLens
+ * applied on this tab only.
  */
 export function syncWithSaved(saved: Partial<InterventionOptions>): void {
   for (const id of SHARED_IDS) {
     const options = saved[id];
-    if (options !== undefined) toggleIntervention(id, true, options);
-    else if (interventions[id].isActive()) interventions[id].undo();
+    if (options !== undefined) {
+      // Saved for all tabs now: it is the user's choice, no longer a local one.
+      localIds.delete(id);
+      toggleIntervention(id, true, options);
+    } else if (interventions[id].isActive() && !localIds.has(id)) {
+      interventions[id].undo();
+    }
   }
 }

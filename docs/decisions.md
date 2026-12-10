@@ -336,3 +336,193 @@ Reasons are shown in the feature panel. Only tags, attributes and the address
 are read, never page text. Limit: it is rule-based and will misfile some
 sites. The list of known hosts is short and can grow from the real-site
 checks in M7.
+
+## M5 — adaptation engine and initiative (2026-12-10)
+
+The loop on every tab, every 5 s: prediction (M4) → **bandit** picks an
+adaptation → **controller** decides wait / suggest / apply → the **suggestion
+chip** or **explanation toast** shows it → the user's reaction is saved in
+the user model → the bandit learns. Glue code: `src/content/engine.ts`.
+
+Owner decisions (2026-12-10):
+- **Scope.** The toast and chip were built now rather than left to M6.
+  AdaptLens's own changes (automatic or accepted) apply to **this tab only**.
+  What is learned (kept/undone counts, blocks, the options the user picks)
+  is saved and used on **every** tab.
+- **Pause on this site** leaves the site completely alone: no sensing, no
+  suggestions, and every adaptation removed there (popup ones too) until
+  resumed.
+
+### bandit.ts — contextual bandit with Thompson sampling
+
+**What it does.** When AdaptLens may act, it picks which adaptation to offer.
+
+**Why a bandit.** Each offer is an experiment with a yes/no outcome (kept or
+undone). Over time we want to offer what works for this user (exploit), and
+keep trying alternatives while we are unsure (explore). A multi-armed bandit
+is the standard tool for exactly that trade-off. It needs no training data,
+and it learns from a handful of outcomes.
+
+**The maths in plain words.**
+- For each adaptation in each context (site category × struggle bucket
+  "maybe"/"struggling"), the belief about its keep-rate is a
+  **Beta(kept, undone)** distribution: a curve over 0–1.
+  - Its mean is kept ÷ (kept + undone).
+  - It is wide when there are few outcomes and narrow when there are many.
+- The counts are the cold-start prior (rules.ts: 1 + trait boosts) plus the
+  learned outcomes.
+- **Thompson sampling:** draw one random value from each arm's curve, and
+  offer the arm with the highest draw. Good arms usually win. Little-known
+  arms sometimes draw high and get tried. Clearly bad arms almost never win.
+  Exploration fades by itself as evidence grows; there is no exploration rate
+  to tune.
+- Beta draws are made from two Gamma draws (X ÷ (X + Y)), using the
+  Marsaglia–Tsang method. The randomness can be seeded, so tests are
+  repeatable.
+- **Contextual:** separate counts per context, so focus mode can win on news
+  while the reading profile wins on docs, and behaviour can differ between
+  "maybe" and "struggling".
+- Arms already on, and arms blocked with "Don't do this again" for this kind
+  of site, are not offered.
+
+**Evidence it works (unit tests):**
+- A simulated user keeps the reading ruler 80 % of the time and everything
+  else 20 %. After 200 rounds, the ruler is picked in over 35 of the last 50
+  draws, while early rounds still tried at least 4 arms.
+- A low-vision user is offered high-contrast mode most often from the start.
+
+**Limits.**
+- Outcomes are noisy: "kept" means "not undone within 60 s", which may just be
+  a user who did not notice.
+- Contexts are coarse (4 categories × 2 buckets).
+- Each tab reads and writes the model separately, so two tabs saving at the
+  same moment can lose one count. Learning tolerates that.
+- Counts never decay, so a change in taste is learned slowly. Reset is on the
+  dashboard (M6).
+
+### controller.ts — mixed-initiative controller
+
+**What it does.** It decides whether to wait, suggest (the user decides), or
+apply by itself (with an explanation and Undo).
+
+**The maths in plain words.**
+- **benefit** = P(struggling) × P(kept). P(kept) is the chosen arm's average
+  keep-rate, so a likely-unwanted change is not worth an interruption even if
+  the reader struggles.
+- P(struggling) is the stronger of two estimates:
+  - the smoothed struggle probability from reading behaviour (when the bucket
+    is not "ok");
+  - during the page's first minute, the page-difficulty guess, if it is at
+    least 0.75.
+- **interruption cost** (0–1):
+  - +0.5 while a video or audio plays;
+  - +0.2 in the page's first 30 s;
+  - +0.2 if AdaptLens acted in the last 10 minutes.
+- **Suggest** if benefit ≥ 0.35 + 0.4 × cost. **Apply** if
+  benefit ≥ 0.55 + 0.4 × cost, *and* the user chose "Make changes for me",
+  *and* the reader is "struggling" by their own behaviour (never on the page's
+  look alone), *and* the adaptation is not reader view (it replaces how the
+  text is shown, so it is only ever suggested).
+- **Hard rules, checked first:**
+  - paused site;
+  - automation level "Only when I ask";
+  - the user is typing;
+  - AdaptLens UI already showing (chip, toast, labelling question, reader
+    view);
+  - more than 3 actions on this page;
+  - cooldown of 2 min after an action, or 5 min after a "no";
+  - the first 10 s on a page;
+  - nothing left to offer.
+- **Every decision carries a reason.** The feature panel shows the latest one,
+  e.g. "wait: cooling down (55 s left)" or
+  "suggest focus-mode: benefit 0.47, cost 0.20 ≥ suggest bar 0.43".
+
+**Why this design.** The README asks for "confidence × interruption-cost
+thresholds + the user's automation cap". This is the simplest version of that
+idea from mixed-initiative interface research (Horvitz, 1999): act only when
+the expected value of acting beats the cost of interrupting, and let the
+user's stated preference cap the initiative. A new user with no stated needs
+gets **suggestions** (benefit ≈ 0.9 × 0.5 = 0.45 < 0.55), not automatic
+changes. AdaptLens only becomes automatic for adaptations it has learned the
+user keeps.
+
+**Bug found while testing (fixed).** On the dense sample, the page's look
+(0.94) was stronger than the reading evidence (0.86). The decision was then
+labelled "based on the page" and only suggested, even though the reader
+really was struggling. Now any reading evidence makes it a reading-based
+decision, and the stronger estimate is still used. There is a unit test for
+this.
+
+**Limits.**
+- The thresholds (0.35 / 0.55 / 0.4) and cooldowns are reasoned, not fitted;
+  the user study should tune them.
+- The cost model is crude: it does not know if the user is skimming or
+  studying.
+
+### Learning from reactions (engine.ts)
+
+| User reaction | Learned as |
+|---|---|
+| Accepts a suggestion, or keeps an automatic change, and it is still on 60 s later | kept |
+| Undo in the toast, or switched off (e.g. in the popup) within 60 s | undone |
+| "Not now" or Escape on a suggestion | undone (and a 5 min cooldown) |
+| "Don't suggest/do this on <kind of> sites" | undone + blocked for that site category |
+| Suggestion ignored until it hides | nothing (silence is not a "no") |
+
+Options the user chooses in the popup (e.g. their reading-profile preset,
+contrast theme) are remembered in the user model. AdaptLens uses them
+whenever it applies that adaptation itself, on any tab. Remembered focus
+sessions are never restarted automatically.
+
+### Chip and toast (accessibility)
+
+- Shadow roots, so no page CSS gets in and nothing leaks out. Text is set
+  with `textContent` only.
+- **They never take focus**, which would interrupt reading or typing. They are
+  announced through a polite live region. Keyboard users reach them with Tab
+  from the end of the page or with **Alt+Shift+A**. Escape closes them.
+- They auto-hide (chip 30 s, toast 15 s), but never while hovered or focused
+  (WCAG 2.2.1, timing adjustable). Undo stays available in the popup
+  afterwards.
+- Each says **why** in plain words: the top two features that pushed the
+  struggle prediction up (weight × value from the classifier itself), e.g.
+  "because you scrolled back to re-read several times and the lines are very
+  long".
+
+## M6 — interface and dashboard (2026-12-10)
+
+Owner decisions: "Delete everything" also removes consent (closest to a clean
+uninstall); the activity log keeps hostnames only.
+
+- **Activity log** (`storage.activity`, newest 200): suggested / applied /
+  accepted / dismissed / undone / kept / blocked, with the plain-language
+  reason. It makes the system *scrutable*: the user can see what it did and
+  why, not only the current state. Capped so storage stays small; hostname
+  only, so it is not a browsing history.
+- **Dashboard** shows the bandit's actual numbers: learned kept/undone counts
+  per context and "chance you keep it" = preferenceScore (the Beta mean,
+  including the starting guess), so what the user sees is exactly what drives
+  decisions. Blocks, remembered choices and paused sites can be undone one
+  by one.
+- **Reset** forgets learned counts, blocks, remembered options and the log, but
+  keeps stated needs and settings: those are the user's own answers, edited on
+  their own form. **Delete everything** clears `chrome.storage.local`; every
+  tab sees consent disappear and undoes its changes (same path as pause).
+  Destructive buttons need a second, explicit confirm; Cancel gets focus.
+- **Export** is one JSON file of every storage key (defaults filled in), made
+  with a download link, so no `downloads` permission is needed.
+- **Badge**: number of adaptations on the tab; blue = the user's own, purple =
+  at least one AdaptLens applied on this tab, grey "II" = paused. Colour is
+  never the only signal: the tooltip (the toolbar button's accessible name)
+  says the same in words. Logic is a pure function (`shared/badge.ts`).
+- **Popup** shows the last AdaptLens change on this tab with its reason and
+  Undo. Undo from the popup is learned immediately as "undone" (not only when
+  the 60 s keep timer ends).
+- **Onboarding** is 4 short steps (consent with permission explanations →
+  optional needs → automation level → where things are). Focus moves to each
+  step's heading so screen-reader and keyboard users are not left on a
+  removed button.
+
+**Limits.** The log and counts are per device (no sync until M13). Export is
+not re-importable yet. The dashboard does not show the classifier weights
+(they are the same for everyone until a personal model is trained).

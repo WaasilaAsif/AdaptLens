@@ -14,12 +14,12 @@ import { PROFILE_PRESETS } from '../../src/shared/defaults';
 import { getUserModel, onUserModelChanged, setTraits } from '../../src/shared/storage';
 import type { StoredUserModel } from '../../src/shared/types';
 
-const EMPTY: StoredUserModel = { version: 1, traits: [], preferences: {} };
+const EMPTY: StoredUserModel = { version: 2, traits: [], preferences: {}, blocked: {}, options: {} };
 
 describe('cold-start rules', () => {
   it('with no traits every adaptation starts neutral (0.5) on an ordinary site', () => {
     for (const id of ['reading-profile', 'focus-mode', 'reading-ruler', 'low-vision', 'reader-view'] as const) {
-      expect(preferenceScore(EMPTY, 'other', id)).toBe(0.5);
+      expect(preferenceScore(EMPTY, 'other', 'struggling', id)).toBe(0.5);
     }
   });
 
@@ -27,16 +27,16 @@ describe('cold-start rules', () => {
     const dyslexia = { ...EMPTY, traits: ['reading-difficulty' as const] };
     const adhd = { ...EMPTY, traits: ['attention' as const] };
     const lowVision = { ...EMPTY, traits: ['low-vision' as const] };
-    expect(preferenceScore(dyslexia, 'other', 'reading-profile')).toBeGreaterThan(preferenceScore(dyslexia, 'other', 'focus-mode'));
-    expect(preferenceScore(adhd, 'other', 'focus-mode')).toBeGreaterThan(preferenceScore(adhd, 'other', 'reading-profile'));
-    expect(preferenceScore(lowVision, 'other', 'low-vision')).toBeGreaterThan(0.75);
+    expect(preferenceScore(dyslexia, 'other', 'struggling', 'reading-profile')).toBeGreaterThan(preferenceScore(dyslexia, 'other', 'struggling', 'focus-mode'));
+    expect(preferenceScore(adhd, 'other', 'struggling', 'focus-mode')).toBeGreaterThan(preferenceScore(adhd, 'other', 'struggling', 'reading-profile'));
+    expect(preferenceScore(lowVision, 'other', 'struggling', 'low-vision')).toBeGreaterThan(0.75);
     expect(defaultProfileFor(['reading-difficulty'])).toEqual(PROFILE_PRESETS['dyslexia-friendly']);
     expect(defaultProfileFor([])).toEqual(PROFILE_PRESETS.comfortable);
   });
 
   it('site categories nudge everyone (reader view is risky on forums)', () => {
-    expect(preferenceScore(EMPTY, 'forum', 'reader-view')).toBeLessThan(0.5);
-    expect(preferenceScore(EMPTY, 'news', 'focus-mode')).toBeGreaterThan(0.5);
+    expect(preferenceScore(EMPTY, 'forum', 'struggling', 'reader-view')).toBeLessThan(0.5);
+    expect(preferenceScore(EMPTY, 'news', 'struggling', 'focus-mode')).toBeGreaterThan(0.5);
     expect(priorFor([], 'other', 'focus-mode')).toEqual({ kept: 1, undone: 1 });
   });
 
@@ -48,18 +48,19 @@ describe('cold-start rules', () => {
 describe('learned preferences', () => {
   it('a few real undos overrule a wrong cold-start guess', () => {
     let model: StoredUserModel = { ...EMPTY, traits: ['low-vision'] };
-    expect(preferenceScore(model, 'docs', 'low-vision')).toBeGreaterThan(0.75);
-    for (let i = 0; i < 6; i++) model = recordOutcome(model, 'docs', 'low-vision', 'undone');
-    expect(preferenceScore(model, 'docs', 'low-vision')).toBeLessThan(0.5);
-    // Learned per category: news is untouched.
-    expect(preferenceScore(model, 'news', 'low-vision')).toBeGreaterThan(0.75);
+    expect(preferenceScore(model, 'docs', 'struggling', 'low-vision')).toBeGreaterThan(0.75);
+    for (let i = 0; i < 6; i++) model = recordOutcome(model, 'docs', 'struggling', 'low-vision', 'undone');
+    expect(preferenceScore(model, 'docs', 'struggling', 'low-vision')).toBeLessThan(0.5);
+    // Learned per context: news, and docs while only "maybe" struggling, are untouched.
+    expect(preferenceScore(model, 'docs', 'maybe', 'low-vision')).toBeGreaterThan(0.75);
+    expect(preferenceScore(model, 'news', 'struggling', 'low-vision')).toBeGreaterThan(0.75);
   });
 
   it('recordOutcome never mutates the model it is given', () => {
     const before = structuredClone(EMPTY);
-    const after = recordOutcome(EMPTY, 'news', 'focus-mode', 'kept');
+    const after = recordOutcome(EMPTY, 'news', 'struggling', 'focus-mode', 'kept');
     expect(EMPTY).toEqual(before);
-    expect(after.preferences.news?.['focus-mode']).toEqual({ kept: 1, undone: 0 });
+    expect(after.preferences['news/struggling']?.['focus-mode']).toEqual({ kept: 1, undone: 0 });
   });
 });
 

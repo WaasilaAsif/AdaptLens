@@ -1,13 +1,17 @@
 // The user model: everything AdaptLens believes about this user.
 //
 // 1. Traits: what the user told us in onboarding (stored).
-// 2. Learned preferences: for each site category and adaptation, how often it
-//    was kept or undone (stored; updated from M5/M6 by accept and undo).
-//    Read together with the cold-start prior from rules.ts.
+// 2. Learned preferences: for each context (site category × struggle bucket)
+//    and adaptation, how often it was kept or undone (stored; updated by the
+//    engine on accept / undo). Read together with the cold-start prior from
+//    rules.ts. Also: blocked adaptations and the options the user prefers.
 // 3. Current state: how much the user seems to struggle right now on this tab
 //    (memory only; it describes the moment, not the person).
 import type {
+  ActingBucket,
+  ContextKey,
   InterventionId,
+  InterventionOptions,
   PreferenceCounts,
   SiteCategory,
   StoredUserModel,
@@ -16,44 +20,92 @@ import type {
 import { priorFor, struggleThreshold } from './rules';
 
 // ---------------------------------------------------------------------------
-// Learned preferences.
+// Learned preferences, per context = (site category, struggle bucket).
 
-/** Prior pseudo-counts plus real outcomes: the full evidence for one adaptation. */
+export function contextKey(category: SiteCategory, bucket: ActingBucket): ContextKey {
+  return `${category}/${bucket}`;
+}
+
+/** Prior pseudo-counts plus real outcomes: the full evidence for one adaptation in one context. */
 export function preferenceCounts(
   model: StoredUserModel,
   category: SiteCategory,
+  bucket: ActingBucket,
   id: InterventionId,
 ): PreferenceCounts {
   const prior = priorFor(model.traits, category, id);
-  const learned = model.preferences[category]?.[id] ?? { kept: 0, undone: 0 };
+  const learned = model.preferences[contextKey(category, bucket)]?.[id] ?? { kept: 0, undone: 0 };
   return { kept: prior.kept + learned.kept, undone: prior.undone + learned.undone };
 }
 
 /**
  * Expected chance the user keeps this adaptation here: kept ÷ (kept + undone),
  * the mean of a Beta(kept, undone) distribution. 0.5 means "no idea yet".
- * M5's bandit samples from the same Beta instead of taking its mean.
+ * The bandit (bandit.ts) samples from the same Beta instead of taking its mean.
  */
-export function preferenceScore(model: StoredUserModel, category: SiteCategory, id: InterventionId): number {
-  const { kept, undone } = preferenceCounts(model, category, id);
+export function preferenceScore(
+  model: StoredUserModel,
+  category: SiteCategory,
+  bucket: ActingBucket,
+  id: InterventionId,
+): number {
+  const { kept, undone } = preferenceCounts(model, category, bucket, id);
   return kept / (kept + undone);
 }
 
-/** Records one outcome (M5/M6 call this on keep / undo). Returns a new model; never mutates. */
+/** Records one outcome (kept or undone). Returns a new model; never mutates. */
 export function recordOutcome(
   model: StoredUserModel,
   category: SiteCategory,
+  bucket: ActingBucket,
   id: InterventionId,
   outcome: 'kept' | 'undone',
 ): StoredUserModel {
-  const current = model.preferences[category]?.[id] ?? { kept: 0, undone: 0 };
+  const key = contextKey(category, bucket);
+  const current = model.preferences[key]?.[id] ?? { kept: 0, undone: 0 };
   return {
     ...model,
     preferences: {
       ...model.preferences,
-      [category]: { ...model.preferences[category], [id]: { ...current, [outcome]: current[outcome] + 1 } },
+      [key]: { ...model.preferences[key], [id]: { ...current, [outcome]: current[outcome] + 1 } },
     },
   };
+}
+
+/** "Don't do this again": never offer this adaptation on this kind of site. */
+export function blockAdaptation(model: StoredUserModel, category: SiteCategory, id: InterventionId): StoredUserModel {
+  const current = model.blocked[category] ?? [];
+  if (current.includes(id)) return model;
+  return { ...model, blocked: { ...model.blocked, [category]: [...current, id] } };
+}
+
+/** Undoes a block from the dashboard. */
+export function unblockAdaptation(model: StoredUserModel, category: SiteCategory, id: InterventionId): StoredUserModel {
+  const rest = (model.blocked[category] ?? []).filter((blocked) => blocked !== id);
+  const blocked = { ...model.blocked };
+  if (rest.length > 0) blocked[category] = rest;
+  else delete blocked[category];
+  return { ...model, blocked };
+}
+
+/** Forgets the options remembered for one adaptation (dashboard). */
+export function forgetOptions(model: StoredUserModel, id: InterventionId): StoredUserModel {
+  const options = { ...model.options };
+  delete options[id];
+  return { ...model, options };
+}
+
+export function isBlocked(model: StoredUserModel, category: SiteCategory, id: InterventionId): boolean {
+  return model.blocked[category]?.includes(id) ?? false;
+}
+
+/** Remembers the options the user chose, so AdaptLens uses them when it applies this adaptation itself. */
+export function rememberOptions<K extends InterventionId>(
+  model: StoredUserModel,
+  id: K,
+  options: InterventionOptions[K],
+): StoredUserModel {
+  return { ...model, options: { ...model.options, [id]: options } };
 }
 
 // ---------------------------------------------------------------------------

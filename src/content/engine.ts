@@ -1,0 +1,280 @@
+// The adaptation loop on one tab (M5):
+//   prediction → bandit picks an adaptation → controller decides wait /
+//   suggest / apply → chip or toast explains → the user's reaction (kept /
+//   undone / blocked) is saved in the user model → the bandit learns.
+//
+// Automatic changes and accepted suggestions apply to this tab only. What is
+// learned (keep/undo counts, blocks, preferred options) is saved and used on
+// every tab.
+import { DEFAULT_OPTIONS } from '../shared/defaults';
+import { addActivity, getUserModel, onUserModelChanged, updateUserModel } from '../shared/storage';
+import type {
+  ActingBucket,
+  ActivityKind,
+  AutomationLevel,
+  InterventionId,
+  InterventionOptions,
+  SiteCategory,
+  StoredUserModel,
+} from '../shared/types';
+import { chooseArm, type ArmChoice, type Random } from '../intelligence/bandit';
+import { shippedClassifier, topContributors } from '../intelligence/classifier';
+import { decide, type Decision } from '../intelligence/controller';
+import { acceptedText, appliedText, becauseText, CATEGORY_NAMES, suggestionText } from '../intelligence/explain';
+import { defaultProfileFor } from '../intelligence/rules';
+import { blockAdaptation, recordOutcome } from '../intelligence/user-model';
+import { interventions, activeIds, applyLocally, toggleIntervention } from './interventions/registry';
+import type { Prediction } from './prediction';
+import type { FeatureVector } from './sensing/features';
+import { hideSuggestion, isSuggestionShown, showSuggestion } from './ui/suggestion-chip';
+import { hideToast, isToastShown, showToast } from './ui/toast';
+import { isEditable } from './ui/label-prompt';
+import { getShadowHost } from './interventions/dom';
+
+/** An applied adaptation counts as kept once it has stayed on this long. */
+export const KEEP_AFTER_MS = 60_000;
+
+interface Pending {
+  id: InterventionId;
+  category: SiteCategory;
+  bucket: ActingBucket;
+  timer: number;
+}
+
+/** The last change AdaptLens made on this tab and its explanation (shown in the popup, M6). */
+export interface EngineChange {
+  id: InterventionId;
+  text: string;
+}
+
+export interface EngineHooks {
+  /** Called after AdaptLens changed the page (badge, SPA observer). */
+  afterChange: () => void;
+  random?: Random;
+}
+
+let hooks: EngineHooks | null = null;
+let model: StoredUserModel | null = null;
+let level: AutomationLevel = 'suggest';
+let pageHref = '';
+let pageLoadedAt = 0;
+let lastActionAt = Number.NEGATIVE_INFINITY;
+let lastWasRejected = false;
+let actionsThisPage = 0;
+let pending: Pending | null = null;
+let lastDecision: Decision | null = null;
+let lastChange: EngineChange | null = null;
+let unsubscribeModel: (() => void) | null = null;
+
+export async function startEngine(engineHooks: EngineHooks, automationLevel: AutomationLevel): Promise<void> {
+  hooks = engineHooks;
+  level = automationLevel;
+  model = await getUserModel();
+  unsubscribeModel = onUserModelChanged((next) => {
+    model = next;
+  });
+  newPage();
+}
+
+export function stopEngine(): void {
+  hooks = null;
+  unsubscribeModel?.();
+  unsubscribeModel = null;
+  if (pending) window.clearTimeout(pending.timer);
+  pending = null;
+  hideSuggestion();
+  hideToast();
+}
+
+export function setAutomationLevel(next: AutomationLevel): void {
+  level = next;
+  // Lowering the cap takes back an open offer straight away.
+  if (next === 'manual') hideSuggestion();
+}
+
+export function lastEngineDecision(): Decision | null {
+  return lastDecision;
+}
+
+/** The last change AdaptLens made here, while it is still on. */
+export function lastEngineChange(): EngineChange | null {
+  if (lastChange && !interventions[lastChange.id].isActive()) lastChange = null;
+  return lastChange;
+}
+
+/**
+ * The user switched an adaptation off elsewhere (popup). If AdaptLens had just
+ * applied it, that is an Undo: learned now rather than when the minute is up.
+ */
+export function noteSwitchedOff(id: InterventionId): void {
+  if (pending?.id === id) settlePending('undone');
+  if (lastChange?.id === id) lastChange = null;
+}
+
+/** Adds one line to "What AdaptLens did and why" (hostname only, never the full address). */
+function log(kind: ActivityKind, id: InterventionId, reason = ''): void {
+  addActivity({ at: new Date().toISOString(), site: location.hostname, kind, id, reason }).catch((error: unknown) =>
+    console.error('AdaptLens: could not save the activity log', error),
+  );
+}
+
+function newPage(): void {
+  pageHref = location.href;
+  pageLoadedAt = Date.now();
+  actionsThisPage = 0;
+}
+
+function mediaPlaying(): boolean {
+  return [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some((media) => !media.paused && !media.ended);
+}
+
+function ownUiShowing(): boolean {
+  return isSuggestionShown() || isToastShown() || getShadowHost('label-prompt') !== null || getShadowHost('reader-view') !== null;
+}
+
+/** Options AdaptLens uses when it applies something itself: the user's last choice, else a sensible default. */
+export function optionsFor<K extends InterventionId>(
+  id: K,
+  stored: StoredUserModel,
+): InterventionOptions[K] {
+  const learned = stored.options[id];
+  if (learned) {
+    // A remembered focus session would end at once (its end time is in the past): no timer for automatic use.
+    if (id === 'focus-mode') return { ...learned, sessionMinutes: 0, sessionEndsAt: 0 } as InterventionOptions[K];
+    return learned;
+  }
+  if (id === 'reading-profile') return defaultProfileFor(stored.traits) as InterventionOptions[K];
+  return DEFAULT_OPTIONS[id];
+}
+
+/** Saves one learning signal for the bandit. */
+function learn(id: InterventionId, category: SiteCategory, bucket: ActingBucket, outcome: 'kept' | 'undone', block = false): void {
+  updateUserModel((current) => {
+    const next = recordOutcome(current, category, bucket, id, outcome);
+    return block ? blockAdaptation(next, category, id) : next;
+  }).catch((error: unknown) => console.error('AdaptLens: could not save what was learned', error));
+}
+
+function settlePending(outcome: 'kept' | 'undone' | 'by-timer'): void {
+  if (!pending) return;
+  window.clearTimeout(pending.timer);
+  const { id, category, bucket } = pending;
+  pending = null;
+  // By the timer: kept if it is still on (the user may have switched it off in the popup).
+  const result = outcome === 'by-timer' ? (interventions[id].isActive() ? 'kept' : 'undone') : outcome;
+  learn(id, category, bucket, result);
+  log(result, id);
+}
+
+function blockLabel(category: SiteCategory, kind: 'suggest' | 'apply'): string {
+  return kind === 'suggest' ? `Don't suggest this on ${CATEGORY_NAMES[category]}` : `Don't do this on ${CATEGORY_NAMES[category]}`;
+}
+
+/** Applies on this tab, shows the explanation toast and starts the keep timer. */
+function applyAndExplain(
+  choice: ArmChoice,
+  category: SiteCategory,
+  bucket: ActingBucket,
+  text: string,
+  kind: 'applied' | 'accepted',
+  reason: string,
+): void {
+  if (!model) return;
+  const result = applyLocally(choice.id, optionsFor(choice.id, model));
+  if (!result.ok) {
+    hooks?.afterChange();
+    learn(choice.id, category, bucket, 'undone'); // it cannot work on this page
+    return;
+  }
+  settlePending('by-timer');
+  lastChange = { id: choice.id, text };
+  log(kind, choice.id, reason);
+  hooks?.afterChange();
+  pending = { id: choice.id, category, bucket, timer: window.setTimeout(() => settlePending('by-timer'), KEEP_AFTER_MS) };
+  showToast(
+    { text, blockLabel: blockLabel(category, 'apply') },
+    {
+      onUndo: () => {
+        toggleIntervention(choice.id, false);
+        lastChange = null;
+        hooks?.afterChange();
+        lastWasRejected = true;
+        settlePending('undone');
+      },
+      onBlock: () => {
+        toggleIntervention(choice.id, false);
+        lastChange = null;
+        hooks?.afterChange();
+        lastWasRejected = true;
+        if (pending) window.clearTimeout(pending.timer);
+        pending = null;
+        learn(choice.id, category, bucket, 'undone', true);
+        log('blocked', choice.id);
+      },
+    },
+  );
+}
+
+/** Runs the loop once for a new prediction (every 5 s, and once on load). */
+export function onEnginePrediction(prediction: Prediction, vector: FeatureVector | null, random: Random = Math.random): Decision | null {
+  if (!hooks || !model) return null;
+  if (location.href !== pageHref) newPage();
+
+  const category = prediction.category.category;
+  const bucket: ActingBucket = prediction.struggle.bucket === 'struggling' ? 'struggling' : 'maybe';
+  const choice = chooseArm(model, { category, bucket, active: activeIds() }, hooks.random ?? random);
+  const now = Date.now();
+  const decision = decide({
+    level,
+    paused: false, // a paused site never runs the engine
+    struggle: prediction.struggle,
+    pageDifficulty: prediction.pageDifficulty,
+    choice,
+    choiceChangesText: choice ? interventions[choice.id].changesText : false,
+    interruption: {
+      typing: isEditable(document.activeElement),
+      ownUiShowing: ownUiShowing(),
+      mediaPlaying: mediaPlaying(),
+      msSincePageLoad: now - pageLoadedAt,
+      msSinceLastAction: now - lastActionAt,
+      lastWasRejected,
+      actionsThisPage,
+    },
+  });
+  lastDecision = decision;
+  if (decision.kind === 'wait') return decision;
+
+  lastActionAt = now;
+  lastWasRejected = false;
+  actionsThisPage += 1;
+  const { basedOnPage } = decision;
+  const because = becauseText(vector && !basedOnPage ? topContributors(shippedClassifier(), vector.raw) : [], basedOnPage);
+  const picked = decision.choice;
+
+  if (decision.kind === 'apply') {
+    applyAndExplain(picked, category, bucket, appliedText(picked.id, because), 'applied', because);
+    return decision;
+  }
+
+  log('suggested', picked.id, because);
+  showSuggestion(
+    { text: suggestionText(picked.id), because: because.charAt(0).toUpperCase() + because.slice(1), blockLabel: blockLabel(category, 'suggest') },
+    {
+      // Accepting is a good sign, but the real test is whether it stays on.
+      onAccept: () => applyAndExplain(picked, category, bucket, acceptedText(picked.id), 'accepted', because),
+      onDismiss: () => {
+        lastWasRejected = true;
+        learn(picked.id, category, bucket, 'undone');
+        log('dismissed', picked.id);
+      },
+      onBlock: () => {
+        lastWasRejected = true;
+        learn(picked.id, category, bucket, 'undone', true);
+        log('blocked', picked.id);
+      },
+      // Ignored: no answer is not a "no"; nothing is learned.
+      onIgnore: () => undefined,
+    },
+  );
+  return decision;
+}

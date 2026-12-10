@@ -52,3 +52,31 @@ names, ranges, version), `shared/labels.ts` (export format),
 `content/prediction.ts` (runs the M4 models on a tab),
 `onboarding/TraitsForm.tsx` (stated needs, shared with the dashboard),
 `ml/requirements.txt`.
+
+## Adaptation loop (M5)
+
+```
+content/prediction.ts ──every 5 s──▶ content/engine.ts
+                                       ├─ intelligence/bandit.ts      Thompson sampling → which adaptation
+                                       ├─ intelligence/controller.ts  wait / suggest / apply (+ reason)
+                                       ├─ intelligence/explain.ts     "why" from classifier contributions
+                                       ├─ ui/suggestion-chip.ts       Turn on / Not now / Don't suggest
+                                       ├─ ui/toast.ts                 what changed + why, Undo / Don't do this
+                                       ├─ interventions/registry.ts   applyLocally (this tab only)
+                                       └─ storage.userModel           kept / undone / blocked / options (all tabs)
+popup ── automationLevel, pausedSites ──▶ storage.settings ──▶ content/index.ts (pause = undo all, stop sensing + engine)
+```
+
+Files added beyond the README tree: `content/engine.ts`,
+`intelligence/explain.ts`, `content/ui/ui-kit.ts`.
+
+## Interface (M6)
+
+```
+engine.ts ── addActivity ──▶ storage.activity ──▶ dashboard "What AdaptLens did and why"
+content/index.ts ── reportBadge (ui/badge.ts) ──▶ service worker ── badgeLook (shared/badge.ts) ──▶ chrome.action
+popup ◀── GET_INTERVENTIONS (incl. lastChange) ── content/index.ts
+dashboard ── resetLearning / exportAllData / clearAll / unblock / forget ──▶ storage ──▶ every tab
+```
+
+Shared component: `popup/AutomationControl.tsx` (popup, onboarding, dashboard).

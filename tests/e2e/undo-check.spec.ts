@@ -10,6 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   expectNoExtensionErrors,
+  engineOff,
   giveConsent,
   launchExtension,
   openSample,
@@ -42,6 +43,7 @@ test.setTimeout(120_000);
 test.beforeAll(async () => {
   handle = await launchExtension();
   await giveConsent(handle);
+  await engineOff(handle);
 });
 
 test.afterAll(async () => {

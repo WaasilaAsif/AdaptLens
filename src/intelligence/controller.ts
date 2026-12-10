@@ -1,2 +1,128 @@
-// M5: initiative controller: wait / suggest / apply automatically.
-export {};
+// Initiative controller: decides whether AdaptLens waits, suggests, or adapts
+// the page by itself (mixed initiative).
+//
+// In plain words: acting is worth it when the reader probably struggles AND
+// the chosen adaptation will probably be kept. That is the expected benefit:
+//
+//     benefit = P(struggling) × P(kept | this adaptation, this context)
+//
+// Acting also costs something: an interruption. Interrupting someone who is
+// typing, watching a video, or was just interrupted is worse than interrupting
+// someone stuck on a paragraph. So the bar to act rises with the cost:
+//
+//     suggest if benefit ≥ 0.35 + 0.4 × cost
+//     apply   if benefit ≥ 0.55 + 0.4 × cost   (and the user allows automatic)
+//
+// The user's automation level is a hard cap: "manual" never acts, "suggest"
+// never applies by itself. Cooldowns and a per-page limit keep it calm.
+// Pure function: everything it needs is passed in, so every rule is unit-tested.
+import type { AutomationLevel } from '../shared/types';
+import type { ArmChoice } from './bandit';
+import type { StruggleState } from './user-model';
+
+export const SUGGEST_AT = 0.35;
+export const APPLY_AT = 0.55;
+/** How much a full interruption cost (1) raises both bars. */
+export const COST_WEIGHT = 0.4;
+/**
+ * A page that looks at least this hard counts as evidence of struggle during
+ * its first minute, before reading behaviour says much. Suggestions only.
+ */
+export const ON_LOAD_DIFFICULTY = 0.75;
+export const ON_LOAD_WINDOW_MS = 60_000;
+/** Calm period after AdaptLens acted, and a longer one after the user said no. */
+export const COOLDOWN_MS = 120_000;
+export const COOLDOWN_AFTER_NO_MS = 300_000;
+/** Suggestions plus automatic changes per page load. */
+export const MAX_ACTIONS_PER_PAGE = 3;
+/** Let the reader settle into a page before interrupting. */
+export const SETTLE_MS = 10_000;
+
+export interface Interruption {
+  /** The user is typing in a field: never interrupt. */
+  typing: boolean;
+  /** A question, suggestion or toast from AdaptLens is already showing. */
+  ownUiShowing: boolean;
+  /** A video or audio element is playing. */
+  mediaPlaying: boolean;
+  msSincePageLoad: number;
+  /** Since AdaptLens last suggested or applied something on this tab (Infinity if never). */
+  msSinceLastAction: number;
+  /** The last action was dismissed or undone. */
+  lastWasRejected: boolean;
+  actionsThisPage: number;
+}
+
+export interface ControllerInput {
+  level: AutomationLevel;
+  paused: boolean;
+  struggle: StruggleState;
+  pageDifficulty: number | null;
+  /** The bandit's pick, or null when nothing can be offered. */
+  choice: ArmChoice | null;
+  /** True for adaptations that replace how text is shown (reader view): suggest only, never automatic. */
+  choiceChangesText: boolean;
+  interruption: Interruption;
+}
+
+export type Decision =
+  | { kind: 'wait'; reason: string }
+  | { kind: 'suggest'; choice: ArmChoice; benefit: number; basedOnPage: boolean; reason: string }
+  | { kind: 'apply'; choice: ArmChoice; benefit: number; basedOnPage: false; reason: string };
+
+/** 0 = a fine moment to interrupt, 1 = a bad one. Media and a fresh page raise it. */
+export function interruptionCost(interruption: Interruption): number {
+  let cost = 0;
+  if (interruption.mediaPlaying) cost += 0.5;
+  if (interruption.msSincePageLoad < 30_000) cost += 0.2;
+  if (interruption.msSinceLastAction < 10 * 60_000) cost += 0.2; // recently interrupted
+  return Math.min(1, cost);
+}
+
+const wait = (reason: string): Decision => ({ kind: 'wait', reason });
+
+export function decide(input: ControllerInput): Decision {
+  const { interruption: i, struggle } = input;
+  // Hard rules first: the user's choices and obvious bad moments.
+  if (input.paused) return wait('paused on this site');
+  if (input.level === 'manual') return wait('automation level: manual (AdaptLens only acts when you ask)');
+  if (i.typing) return wait('you are typing');
+  if (i.ownUiShowing) return wait('AdaptLens is already showing something');
+  if (i.actionsThisPage >= MAX_ACTIONS_PER_PAGE) return wait(`limit of ${MAX_ACTIONS_PER_PAGE} actions on this page reached`);
+  const cooldown = i.lastWasRejected ? COOLDOWN_AFTER_NO_MS : COOLDOWN_MS;
+  if (i.msSinceLastAction < cooldown) return wait(`cooling down (${Math.ceil((cooldown - i.msSinceLastAction) / 1000)} s left)`);
+  if (i.msSincePageLoad < SETTLE_MS) return wait('page just opened');
+  if (input.choice === null) return wait('nothing left to offer here');
+
+  // How likely is the reader struggling? From reading behaviour, or (early on)
+  // from how hard the page looks.
+  const fromReading = struggle.updates > 0 && struggle.bucket !== 'ok' ? struggle.probability : 0;
+  const fromPage =
+    input.pageDifficulty !== null && input.pageDifficulty >= ON_LOAD_DIFFICULTY && i.msSincePageLoad < ON_LOAD_WINDOW_MS
+      ? input.pageDifficulty
+      : 0;
+  if (fromReading === 0 && fromPage === 0) return wait(struggle.updates === 0 ? 'no reading yet' : 'reading looks fine');
+  // Both are estimates of the same thing, so the stronger one counts. But only
+  // the reader's own behaviour can justify an automatic change: a decision is
+  // "based on the page" when there is no reading evidence yet.
+  const basedOnPage = fromReading === 0;
+  const pStruggle = Math.max(fromReading, fromPage);
+
+  const benefit = pStruggle * input.choice.expected;
+  const cost = interruptionCost(i);
+  const suggestBar = SUGGEST_AT + COST_WEIGHT * cost;
+  const applyBar = APPLY_AT + COST_WEIGHT * cost;
+  const numbers = `benefit ${benefit.toFixed(2)}, cost ${cost.toFixed(2)}`;
+
+  // Automatic changes need evidence from the reader, not just the page's look.
+  const mayApply =
+    input.level === 'automatic' && !basedOnPage && struggle.bucket === 'struggling' && !input.choiceChangesText;
+  if (mayApply && benefit >= applyBar) {
+    return { kind: 'apply', choice: input.choice, benefit, basedOnPage: false, reason: `${numbers} ≥ apply bar ${applyBar.toFixed(2)}` };
+  }
+  if (benefit >= suggestBar) {
+    const why = basedOnPage ? 'page looks hard; ' : '';
+    return { kind: 'suggest', choice: input.choice, benefit, basedOnPage, reason: `${why}${numbers} ≥ suggest bar ${suggestBar.toFixed(2)}` };
+  }
+  return wait(`${numbers} below suggest bar ${suggestBar.toFixed(2)}`);
+}

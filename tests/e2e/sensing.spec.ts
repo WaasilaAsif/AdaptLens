@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   expectNoExtensionErrors,
   extensionPage,
+  engineOff,
   giveConsent,
   launchExtension,
   openPopupFor,
@@ -20,6 +21,7 @@ test.setTimeout(60_000);
 test.beforeAll(async () => {
   handle = await launchExtension();
   await giveConsent(handle);
+  await engineOff(handle);
 });
 
 test.afterAll(async () => {

@@ -6,6 +6,7 @@ import { FEATURE_NAMES, FEATURE_SPECS } from '../../shared/feature-schema';
 import { updateSettings } from '../../shared/storage';
 import type { FeatureVector } from '../sensing/features';
 import type { Prediction } from '../prediction';
+import type { Decision } from '../../intelligence/controller';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 
 const KEY = 'debug-panel';
@@ -83,6 +84,7 @@ function build(root: ShadowRoot): void {
     ['page', 'Page difficulty'],
     ['category', 'Site category'],
     ['model', 'Model'],
+    ['decision', 'Decision'],
   ] as const) {
     const term = document.createElement('dt');
     term.textContent = label;
@@ -149,10 +151,19 @@ function writePrediction(root: ShadowRoot, prediction: Prediction): void {
 }
 
 /** Writes a new vector (and prediction) into the panel (does nothing when it is hidden). */
-export function updateDebugPanel(vector: FeatureVector, prediction: Prediction | null = null): void {
+export function updateDebugPanel(
+  vector: FeatureVector,
+  prediction: Prediction | null = null,
+  decision: Decision | null = null,
+): void {
   const root = getShadowHost(KEY)?.shadowRoot;
   if (!root) return;
   if (prediction) writePrediction(root, prediction);
+  const decisionCell = root.querySelector('[data-prediction="decision"]');
+  if (decisionCell && decision) {
+    decisionCell.textContent =
+      decision.kind === 'wait' ? `wait: ${decision.reason}` : `${decision.kind} ${decision.choice.id}: ${decision.reason}`;
+  }
   FEATURE_NAMES.forEach((name, index) => {
     const row = root.querySelector(`tr[data-feature="${name}"]`);
     if (!row) return;

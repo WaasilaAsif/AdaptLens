@@ -97,3 +97,18 @@ export function shippedClassifier(): Classifier {
   shipped ??= new Classifier(validateWeights(shippedWeights));
   return shipped;
 }
+
+/**
+ * The features that pushed a struggle prediction up the most: weight ×
+ * normalised value, largest first, positive only. Used to explain decisions
+ * ("because you scrolled back often") — the "why" comes from the model itself.
+ */
+export function topContributors(classifier: Classifier, raw: RawFeatures, count = 2): FeatureName[] {
+  const { struggle } = classifier.weights;
+  return struggle.featureNames
+    .map((name, index) => ({ name, contribution: (struggle.weights[index] ?? 0) * normaliseFeature(name, raw[name]) }))
+    .filter((entry) => entry.contribution > 0.15)
+    .sort((a, b) => b.contribution - a.contribution)
+    .slice(0, count)
+    .map((entry) => entry.name);
+}

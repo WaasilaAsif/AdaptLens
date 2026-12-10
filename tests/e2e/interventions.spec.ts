@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   expectNoExtensionErrors,
+  engineOff,
   giveConsent,
   launchExtension,
   openPopupFor,
@@ -16,6 +17,7 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   handle = await launchExtension();
   await giveConsent(handle);
+  await engineOff(handle);
 });
 
 test.afterAll(async () => {
