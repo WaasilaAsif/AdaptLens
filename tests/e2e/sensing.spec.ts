@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   expectNoExtensionErrors,
   extensionPage,
+  engineOff,
   giveConsent,
   launchExtension,
   openPopupFor,
@@ -20,6 +21,7 @@ test.setTimeout(60_000);
 test.beforeAll(async () => {
   handle = await launchExtension();
   await giveConsent(handle);
+  await engineOff(handle);
 });
 
 test.afterAll(async () => {
@@ -69,6 +71,15 @@ test('the debug panel shows all 14 features and picks up a scroll-back', async (
   await expect.poll(async () => Number.isFinite(await rawValue(page, 'fleschPage'))).toBe(true);
   expect(await rawValue(page, 'fleschPage')).toBeLessThan(30);
   expect(await rawValue(page, 'avgLineLengthChars')).toBeGreaterThan(0);
+
+  // M4 prediction: the page-difficulty guess is there on load; the dense sample looks hard.
+  const predicted = (key: string) => panel.locator(`[data-prediction="${key}"]`);
+  await expect(predicted('model')).toHaveText('hand-set prior');
+  await expect(predicted('category')).toContainText('other');
+  const pageDifficulty = Number((await predicted('page').textContent())!.replace(/[^\d]/g, ''));
+  expect(pageDifficulty).toBeGreaterThan(60);
+  // The struggle state appears with the first 5-second vector.
+  await expect(predicted('struggle')).toContainText(/\d+ % → (ok|maybe|struggling)/, { timeout: 12_000 });
 
   // Read down, then go back up over text already read. The dense sample is
   // short at full width, so a narrow window makes it long enough to scroll.

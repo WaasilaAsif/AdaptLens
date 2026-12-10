@@ -1,304 +1,509 @@
-# AdaptLens — manual test plan
+# AdaptLens — manual test script (M1–M6)
 
-Covers everything built so far (M1 scaffold, M2 interventions, shared adaptations
-across tabs, placeholder icon, M3 sensing and labelling mode). Add a section per milestone as features land.
+One script, run **top to bottom, in order**. Each phase leaves the extension in
+a known state that the next phase relies on, so don't skip around. If you must
+stop, note the last step you finished and continue from there later (the
+"State after this phase" boxes say what should be on or off).
 
-Each test has an ID so you can note results in a PR or in `milestones.md`
-(e.g. "FM-04 fails on Reddit: sidebar not hidden"). Tick **Pass / Fail / Note**.
+**How to tick:** every expected outcome has two boxes, **W** (Waasila) and
+**F** (Farida). Each of you runs the script on your own machine and puts an
+`x` in your box (`[ ]` → `[x]`). If something fails, leave the box empty and
+write a short note under the table, e.g. `5.3 F: badge stayed blue`.
 
----
-
-## 0. Setup (do this first, every test session)
-
-**Use a clean Chrome profile with no other extensions.** Other extensions
-(ad blockers, dark-mode, grammar tools) change pages too and make results
-impossible to judge. Create one once: Chrome profile menu → **Add** → continue
-without an account; use that profile only for AdaptLens testing.
-
-1. In a terminal at the repo root: `npm run build:dev` (a development build:
-   same as the release build plus test conveniences such as a 1-minute focus
-   session; the popup title says "(dev build)"). Use `npm run build` when you
-   want to test exactly what will ship.
-2. In a second terminal: `npm run samples`. Leave it running.
-   Sample pages: http://localhost:5500/ (dense article, cluttered page, SPA).
-3. Chrome → `chrome://extensions` → **Developer mode** on.
-   - First time: **Load unpacked** → `D:\AdaptLens\dist`.
-   - After every rebuild: click the **reload** icon on the AdaptLens card,
-     then reload any open test tabs (old tabs keep the old content script).
-4. Pin the extension: puzzle-piece icon in the toolbar → pin AdaptLens.
-5. To start from a clean state (fresh install, no consent, nothing saved):
-   **Remove** the extension and **Load unpacked** again.
-   Reloading the extension keeps its storage; removing it clears it.
-
-**Troubleshooting:** `Failed to fetch dynamically imported module` (or any red
-error mentioning `chrome-extension://`) in a page's console means the extension
-was not reloaded after a build. Click **reload** on the AdaptLens card in
-`chrome://extensions`, then reload the tab. (Builds now use stable file names,
-so this should no longer break pages, but reload after every build anyway:
-Chrome only re-reads the manifest and service worker on reload.)
-
-Useful while testing:
-- **Page console:** F12 → Console on the test page (content-script logs).
-- **Service worker console:** `chrome://extensions` → AdaptLens → "service worker" link.
-- **Popup console:** right-click the toolbar icon → **Inspect popup**.
-- **See what AdaptLens changed:** F12 → Elements. Look for
-  `<style data-adaptlens-style="…">`, `data-adaptlens-*` attributes and
-  `<adaptlens-ui>` elements. After everything is switched off there must be none.
-
----
-
-## 1. Install, consent and icon (M1)
-
-| ID | Steps | Expected |
+| | Waasila | Farida |
 |---|---|---|
-| IN-01 | Fresh install (remove + load unpacked). | An onboarding tab opens by itself. |
-| IN-02 | Look at the toolbar and `chrome://extensions`. | Blue rounded-square icon with a white magnifier, at all sizes (toolbar, extensions page, `chrome://extensions/shortcuts`). |
-| IN-03a | Before clicking anything in onboarding, open http://localhost:5500/dense-article.html, F12 → Console. | **Positive check first:** "AdaptLens loaded, waiting for consent" appears, and there are **no** red errors mentioning `chrome-extension://` or "Failed to fetch dynamically imported module". If the line is missing, the content script did not load: stop and fix that before going on (see Troubleshooting). |
-| IN-03 | Same page and console. | **No** "AdaptLens active" message. Page unchanged. |
-| IN-04 | Click the toolbar icon. | Popup says **"Not set up yet."**, has **Finish setup**, shows "Background service: connected". |
-| IN-05 | Read the onboarding page. | It explains what each permission is for (read pages, storage, active tab, scripting) and says there are no network requests. |
-| IN-06 | Click **Turn on AdaptLens**. | Confirmation text appears. The already-open article tab logs "AdaptLens active" **without reloading**, and still no `chrome-extension://` errors. |
-| IN-07 | Open each sample page. | Each logs "AdaptLens active" once. No errors from `chrome-extension://` in the console. |
-| IN-08 | Popup after consent. | "Active on this browser.", five adaptation rows with On/Off buttons. |
-| IN-09 | Popup → **Open dashboard**. | Dashboard opens and shows the settings (`"consented": true`). |
-| IN-10 | F12 → Network on a sample page, reload, use several adaptations. | No requests from AdaptLens to any website. Font files load only from `chrome-extension://`. |
+| Date | | |
+| Build (`git log -1 --oneline`) | | |
+| Chrome version (`chrome://version`) | | |
+| Windows / screen reader used | | |
+
+Times: the whole script takes about **2–2.5 hours**. Phases 1–5 ≈ 60 min,
+6–7 ≈ 25 min, 8–10 ≈ 35 min, 11–14 ≈ 30 min.
 
 ---
 
-## 2. Adaptations stay on across tabs
+## Settings cheat-sheet
 
-All adaptations except reader view are saved once and apply to **every** tab.
+These are the switches the script turns on and off. The phase that changes
+one always says so.
 
-| ID | Steps | Expected |
-|---|---|---|
-| ST-01 | Open the dense article and the cluttered page in two tabs. In tab 1, popup → Reading profile **On**. | Both tabs change immediately, without reloading. |
-| ST-02 | Open a **new** tab with the SPA sample. | It already has the reading profile. Popup shows it as On. |
-| ST-03 | In any tab, change the profile's Line spacing. | Every tab updates. |
-| ST-04 | Switch it **Off** in any tab. | It turns off in every tab. |
-| ST-05 | Turn on Focus mode + Low-vision mode, close Chrome completely, reopen, open a sample page. | Both are still on (saved in storage). Badge shows **2**. |
-| ST-06 | Open reader view in tab 1, then switch to tab 2. | Tab 2 has **no** reader view (it is per page by design). |
-| ST-07 | On a `chrome://` page (e.g. `chrome://extensions`), open the popup. | "This page: not adapted" and a message that browser pages cannot be changed (no Reload button). Shared toggles still work (they apply to other tabs); Reader view is disabled. |
-| ST-07b | Open a sample page, then reload AdaptLens in `chrome://extensions` (this disconnects the old script in that tab). Open the popup on that tab. | "AdaptLens isn't running on this page — reload the tab" with a **Reload tab** button. Clicking it reloads the tab and closes the popup; opening the popup again shows "This page: running". |
-| ST-07c | Popup on a normal sample page. | "This page: running", no warning. |
-| ST-08 | Badge on each tab. | Shows the number of adaptations active on that tab (blank when 0). |
+| Setting | Where | Default | Why it matters while testing |
+|---|---|---|---|
+| **When reading gets hard, AdaptLens should** | Popup (and onboarding step 3, dashboard) | Suggest changes | "Suggest" and "Make changes for me" make suggestion cards and automatic changes appear by themselves. While testing the adaptations by hand (phases 3–7) set **Only when I ask**, so nothing pops up in the middle of a test. |
+| **Show the feature panel on pages** | Popup → Research tools | Off | Shows the 14 measurements, the prediction and the latest **Decision** with its reason. On from phase 6 to the end: it tells you why AdaptLens is waiting. |
+| **Labelling mode** | Popup → Research tools | Off | Asks "Is this section hard to read?". **Must be off** from phase 8 on: while its question is showing, AdaptLens never suggests anything. |
+| **Ask every** | Popup → Research tools | 60 seconds | 10 seconds only exists in the dev build. |
+| **Pause on localhost** | Popup | Not paused | A paused site gets nothing at all. Only paused in phase 10. |
+| **Your reading needs** | Onboarding step 2, dashboard | None ticked | Changes AdaptLens's first guesses. Leave all unticked except in phase 7. |
+| **Adaptations** (5 On/Off buttons) | Popup | All Off | Every phase switches off what it switched on, so the next one starts clean. |
 
----
+**Fresh start for a tab:** reload it. AdaptLens's per-page limits (3 actions
+per page, 2-minute cooldown, 5 minutes after a "no") start again on reload.
 
-## 3. Reading profile (M2)
+**Fresh start for the learning:** dashboard → **Reset what AdaptLens
+learned…** → **Yes, reset**. Phase 8 tells you when.
 
-Use the dense article first, then repeat RP-01, RP-06 and RP-07 on the cluttered page.
-
-| ID | Steps | Expected |
-|---|---|---|
-| RP-01 | Reading profile **On** (default "Comfortable"). | Atkinson Hyperlegible font, more line spacing, slightly wider letter/word spacing, paragraphs at most ~72 characters wide. |
-| RP-02 | Preset → **Spacious**. | Noticeably more line and word spacing, narrower lines (~65 ch). |
-| RP-03 | Preset → **Dyslexia-friendly**. | OpenDyslexic font, line spacing 2, cream background with dark grey text. |
-| RP-04 | Font menu: try each (Page font, Atkinson, OpenDyslexic, Verdana, Georgia). | Font changes each time; "Page font" keeps the site's own font. Bold text still bold. |
-| RP-05 | Line spacing menu: 1.4 → 2.4. | Spacing follows the choice. |
-| RP-06 | Soft contrast on/off. | On: cream background, dark grey text, blue links. Off: page colours back. |
-| RP-07 | On a page with code blocks or icon fonts (e.g. MDN docs). | Code stays monospace. Icons stay icons (no random letters). |
-| RP-08 | Switch **Off**. | Page looks exactly as before. Elements panel: no `data-adaptlens` style or attribute left. |
+**Fresh start for everything:** `chrome://extensions` → AdaptLens →
+**Remove**, then **Load unpacked** again. (Reloading the extension keeps its
+data; removing it deletes it.)
 
 ---
 
-## 4. Focus mode (M2)
+## Phase 0 — Preparation (once per machine, 10 min)
 
-Use the cluttered page.
+**Use a separate Chrome profile with no other extensions.** Ad blockers,
+dark-mode and grammar extensions change pages too and make results impossible
+to judge. Chrome profile menu → **Add** → *Continue without an account*. Use
+only that profile for this script.
 
-| ID | Steps | Expected |
-|---|---|---|
-| FM-01 | Focus mode **On**. | Both sidebars, all yellow "Sample advert" boxes and the bottom-right "Wait!" promo disappear. The article stays. |
-| FM-02 | Scroll down. | The dark header **scrolls away** with the page (it no longer sticks to the top). |
-| FM-03 | Tick **Hide sticky headers completely**. | Header disappears entirely. Untick → it comes back (unstuck). |
-| FM-04 | The video on the page. | Paused (it had autoplay). Its controls still work if you press play. |
-| FM-05 | Timed session → **15 minutes**, with focus mode on. | A dark pill at the bottom left counts down "Focus: 14:59 left". |
-| FM-06 | Open another sample page in a new tab. | Same countdown (same end time) in that tab too. |
-| FM-07 | Click **Stop focus session** in either tab. | Focus mode ends in **all** tabs; popup shows Off. |
-| FM-08 | Dev build only (`npm run build:dev`): Timed session → **1 minute (dev build only)**, focus mode on, open a second sample tab, wait a minute. | When the time is up, focus mode ends in every tab by itself and the popup shows Off. (The 1-minute option does not exist in `npm run build`.) |
-| FM-09 | Keyboard: Tab to the Stop button. | It gets a visible focus ring and works with Enter/Space. |
-| FM-10 | Switch **Off**. | Everything hidden comes back; page exactly as before. Paused video stays paused (deliberate). |
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 0.1 | Terminal 1 at `D:\AdaptLens`: `npm install` (first time only), then `npm run build:dev`. | Ends with "built in …", no errors. A `dist` folder exists. | [ ] | [ ] |
+| 0.2 | Terminal 2: `npm run samples`. **Leave it running** for the whole script. | Prints that it serves `http://localhost:5500`. http://localhost:5500/ lists 3 samples: dense article, cluttered page, SPA. | [ ] | [ ] |
+| 0.3 | In the test profile: `chrome://extensions` → **Developer mode** on. If AdaptLens is already there, **Remove** it. | No AdaptLens card. | [ ] | [ ] |
 
----
+Why the dev build: it adds test shortcuts (1-minute focus session, 10-second
+labelling interval) and the popup title says "(dev build)". Phase 13 checks
+the release build.
 
-## 5. Reading ruler (M2)
+**If a page console ever shows** `Failed to fetch dynamically imported module`
+or a red error mentioning `chrome-extension://`: the extension was not
+reloaded after a build. Reload it on `chrome://extensions`, then reload the tab.
 
-| ID | Steps | Expected |
-|---|---|---|
-| RR-01 | Ruler **On**, move the mouse over the article. | Page is dimmed above and below a clear band that follows the mouse, about 1.5 lines tall. |
-| RR-02 | Press Tab repeatedly (keyboard only). | Band jumps to the focused link/button. |
-| RR-03 | Press F7 (caret browsing), move the caret with arrow keys. | Band follows the caret line. |
-| RR-04 | Click links and select text through the ruler. | Everything still clickable/selectable (ruler is click-through). |
-| RR-05 | Screen reader (NVDA or Narrator) over the page. | The ruler is never announced. |
-| RR-06 | Switch **Off**. | Dimming gone, page exactly as before. |
-
----
-
-## 6. Low-vision mode (M2)
-
-| ID | Steps | Expected |
-|---|---|---|
-| LV-01 | Low-vision **On** (default). | White text on black, page magnified to 150 %, links light blue and underlined. Images still in their own colours. |
-| LV-02 | Colours → Black on white, Yellow on black. | Colours change accordingly. |
-| LV-03 | Magnification 100 % → 250 %. | Page zooms; text re-wraps to the window (no sideways scrolling for normal text). |
-| LV-04 | Press Tab through links. | Thick, clearly visible focus outline on each. |
-| LV-05 | Together with Reading profile on. | Low-vision colours win (no mixed colour schemes). |
-| LV-06 | Switch **Off**. | Original colours and size; page exactly as before. |
+Useful tools:
+- **Page console:** F12 → Console on the test page.
+- **Service worker console:** `chrome://extensions` → AdaptLens → the blue
+  "service worker" link. Phase 9 pastes a snippet there.
+- **What AdaptLens changed:** F12 → Elements. AdaptLens only adds
+  `<style data-adaptlens-style>`, `data-adaptlens-*` attributes and
+  `<adaptlens-ui>` elements. When everything is off there must be **none**.
+  Quick check in the page console:
+  `document.documentElement.outerHTML.match(/data-adaptlens|adaptlens-ui/g)` → `null`.
 
 ---
 
-## 7. Reader view (M2)
+## Phase 1 — Install and onboarding (M1, M6) — 10 min
 
-| ID | Steps | Expected |
-|---|---|---|
-| RV-01 | Dense article → Reader view **On**. | Full-screen cream dialog: "Reader view by AdaptLens", article title, the article text in a large readable font. |
-| RV-02 | Scroll inside the dialog. | The dialog scrolls; the page behind does not. |
-| RV-03 | Press Tab repeatedly. | Focus moves between the Close button and links inside the dialog only (never to the page behind). |
-| RV-04 | Press **Esc**. | Dialog closes; focus returns to where it was. Popup shows Off. |
-| RV-05 | Open again → click **Close reader view**. | Same as RV-04. |
-| RV-06 | Reader view on a page with no article (e.g. http://localhost:5500/ index). | Popup shows "No article found on this page."; nothing changes on the page. |
-| RV-07 | Screen reader on the open dialog. | Announced as a dialog with the article title as its name. |
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 1.1 | `chrome://extensions` → **Load unpacked** → `D:\AdaptLens\dist`. | An onboarding tab opens by itself: "Step 1 of 4 — Welcome to AdaptLens". | [ ] | [ ] |
+| 1.2 | Look at the icon in the toolbar (puzzle piece → pin AdaptLens) and on `chrome://extensions`. | Blue rounded square with a white magnifier, sharp at every size. | [ ] | [ ] |
+| 1.3 | **Do not click anything in onboarding yet.** In a new tab open http://localhost:5500/dense-article.html, F12 → Console. | "AdaptLens loaded, waiting for consent". **No** "AdaptLens active". No red `chrome-extension://` errors. The page looks normal. | [ ] | [ ] |
+| 1.4 | Click the toolbar icon. | Popup: "Not set up yet.", a **Finish setup** button, "Background service: connected". | [ ] | [ ] |
+| 1.5 | Back on the onboarding tab, read "What it can access, and why". | Four permissions explained in plain words: read and change pages, storage, active tab, scripting. Says it makes no network requests and has no account. | [ ] | [ ] |
+| 1.6 | Keyboard only: press Tab until **Turn on AdaptLens** is focused (visible focus ring), press Enter. | Step 2 "Your reading needs". Focus is on the heading (a screen reader reads it). Message: "AdaptLens is on…". | [ ] | [ ] |
+| 1.7 | Switch to the article tab (don't reload). | Console now also says "AdaptLens active". | [ ] | [ ] |
+| 1.8 | Back in onboarding step 2: **tick nothing.** Click **Next**. | Step 3 "How much should AdaptLens do on its own?" with three choices; **Suggest changes** is selected. | [ ] | [ ] |
+| 1.9 | Click **Back**, then **Next** again. | Back shows step 2, Next returns to step 3. | [ ] | [ ] |
+| 1.10 | Select **Only when I ask**, click **Next**. | Step 4: where to find things (toolbar, badge colours, Alt+Shift+A, dashboard). | [ ] | [ ] |
+| 1.11 | Click **Open the dashboard**. | Dashboard opens. "How much AdaptLens may do" shows **Only when I ask** selected. Close the dashboard and the onboarding tab. | [ ] | [ ] |
 
----
-
-## 8. Single-page app (M2)
-
-Use http://localhost:5500/spa.html.
-
-| ID | Steps | Expected |
-|---|---|---|
-| SPA-01 | Reading profile + Focus mode **On**. | Profile applied; yellow "Sample advert" hidden. |
-| SPA-02 | Click "Sleep cycles", "Habits", "Basics" (the page rebuilds its content each time). | Profile stays; the new ad is hidden every time, without flashing. |
-| SPA-03 | Wait 5 s (the page re-renders itself; "Render #" changes). | Same as SPA-02. |
-| SPA-04 | Switch both **Off**, then re-render. | Ad visible again; nothing re-applied. |
+> **State after phase 1:** set up; automation = **Only when I ask**; no reading
+> needs; no adaptations; research tools off.
 
 ---
 
-## 9. Undo exactness (all interventions) — automated
+## Phase 2 — Popup, page states and badge basics (M1, M6) — 5 min
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 2.1 | On the dense article, open the popup. | Title "AdaptLens (dev build)", "Active on this browser.", "This page: running", five rows with Off buttons, "Pause on localhost", the three automation choices, "Research tools", "Open dashboard". | [ ] | [ ] |
+| 2.2 | Hover the toolbar icon. | Tooltip "AdaptLens: nothing changed on this page". No badge number. | [] | [ ] |
+| 2.3 | Open `chrome://extensions` in a tab and open the popup there. | "This page: not adapted" and a note that browser pages can't be changed. No Reload button. Reader view's button is disabled. | [ ] | [ ] |
+| 2.4 | Open the dense article in a tab. On `chrome://extensions` click AdaptLens's **reload** icon. Go back to the article tab and open the popup. | "AdaptLens isn't running on this page — reload the tab" with a **Reload tab** button. | [ ] | [ ] |
+| 2.5 | Click **Reload tab**. Open the popup again. | The tab reloaded, the popup closed. Now "This page: running", no warning. | [ ] | [ ] |
+
+> **State:** unchanged from phase 1.
+
+---
+
+## Phase 3 — The five adaptations, by hand (M2) — 35 min
+
+Automation stays **Only when I ask** for this whole phase. Every adaptation
+except reader view applies to **every tab** once switched on.
+
+### 3A Reading profile (dense article)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.1 | Popup → Reading profile **On** (preset "Comfortable"). | Atkinson Hyperlegible font, more line spacing, slightly wider letters and words, paragraphs at most ~72 characters wide. Badge **1**, blue; tooltip "AdaptLens: 1 adaptation on". | [ ] | [ ] |
+| 3.2 | Preset → **Spacious**. | More line and word spacing, narrower lines. | [ ] | [ ] |
+| 3.3 | Preset → **Dyslexia-friendly**. | OpenDyslexic font, line spacing 2, cream background, dark grey text. | [ ] | [ ] |
+| 3.4 | Font menu: Page font, Atkinson, OpenDyslexic, Verdana, Georgia in turn. | The font changes each time; "Page font" keeps the site's font; bold stays bold. | [ ] | [ ] |
+| 3.5 | Line spacing 1.4 → 2.4. | Spacing follows. | [ ] | [ ] |
+| 3.6 | Soft contrast on, then off. | On: cream background, dark grey text, blue links. Off: page colours back. | [ ] | [ ] |
+| 3.7 | Open the cluttered page in a **second tab**. | It already has the reading profile. Popup there shows **On**. | [ ] | [ ] |
+| 3.8 | In tab 2 change Line spacing. | Tab 1 updates too, without reloading. | [ ] | [ ] |
+| 3.9 | Set preset back to **Comfortable**, then Reading profile **Off** (either tab). | Off in both tabs; both pages look exactly as before. Badge gone. Console check gives `null`. | [ ] | [ ] |
+
+### 3B Focus mode (cluttered page)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.10 | Focus mode **On**. | Both sidebars, all yellow "Sample advert" boxes and the "Wait!" promo disappear. The article stays. | [ ] | [ ] |
+| 3.11 | Scroll down. | The dark header scrolls away (it no longer sticks). | [ ] | [ ] |
+| 3.12 | Tick **Hide sticky headers completely**, then untick. | Header disappears; comes back (unstuck) when unticked. | [ ] | [ ] |
+| 3.13 | Timed session → **15 minutes**. | Bottom-left pill: "Focus: 14:59 left", counting down. | [ ] | [ ] |
+| 3.14 | Look at tab 1 (dense article). | Same countdown, same time left. | [ ] | [ ] |
+| 3.15 | Tab to **Stop focus session** (visible focus ring), press Enter. | Focus mode ends in **both** tabs; popup shows Off. | [ ] | [ ] |
+| 3.16 | Timed session → **1 minute (dev build only)**, Focus mode **On**, wait 60 s. | When time is up focus mode ends in every tab by itself; popup Off. | [ ] | [ ] |
+| 3.17 | Set Timed session back to **No timer**. Check the page. | Everything hidden is back; console check `null`. | [ ] | [ ] |
+
+### 3C Reading ruler (dense article)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.18 | Reading ruler **On**, move the mouse over the text. | The page is dimmed above and below a clear band ~1.5 lines tall that follows the mouse. | [ ] | [ ] |
+| 3.19 | Press Tab repeatedly. | The band jumps to the focused link. | [ ] | [ ] |
+| 3.20 | Press F7 (caret browsing; accept the prompt), move with arrow keys. Press F7 again to turn it off. | The band follows the caret line. | [ ] | [ ] |
+| 3.21 | Click a link and select text through the ruler. | Both work (the ruler is click-through). | [ ] | [ ] |
+| 3.22 | Screen reader on (NVDA or Narrator: Ctrl+Win+Enter), read the page. Turn it off. | The ruler is never announced. | [ ] | [ ] |
+| 3.23 | Reading ruler **Off**. | Dimming gone; console check `null`. | [ ] | [ ] |
+
+### 3D Low-vision mode (dense article)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.24 | Low-vision mode **On**. | White text on black, page at 150 %, links light blue and underlined; images keep their colours. | [ ] | [ ] |
+| 3.25 | Colours → Black on white, then Yellow on black. | Colours change. | [ ] | [ ] |
+| 3.26 | Magnification 100 % → 250 %. | The page zooms, text re-wraps (no sideways scrolling for normal text). | [ ] | [ ] |
+| 3.27 | Tab through links. | Thick, clearly visible focus outline. | [ ] | [ ] |
+| 3.28 | Also switch Reading profile **On**. | Low-vision colours win; no mixed colour schemes. Badge **2**. | [ ] | [ ] |
+| 3.29 | Set Colours back to **White on black**, zoom **150 %**. Then both **Off**. | Original colours and size; console check `null`; no badge. | [ ] | [ ] |
+
+### 3E Reader view (dense article; this tab only)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.30 | Reader view **On**. | Full-screen cream dialog "Reader view by AdaptLens" with the article title and text in a large, readable font. | [ ] | [ ] |
+| 3.31 | Scroll inside it; press Tab repeatedly. | The dialog scrolls, the page behind doesn't. Focus stays inside the dialog. | [ ] | [ ] |
+| 3.32 | Switch to tab 2. | Tab 2 has **no** reader view (by design, per page). | [ ] | [ ] |
+| 3.33 | Back to tab 1, press **Esc**. | Dialog closes; focus returns; popup shows Off. | [ ] | [ ] |
+| 3.34 | On again → click **Close reader view**. | Same as 3.33. | [ ] | [ ] |
+| 3.35 | Screen reader on, open reader view. Close it, turn the screen reader off. | Announced as a dialog named after the article title. | [ ] | [ ] |
+| 3.36 | Open http://localhost:5500/ (the index) and try Reader view **On**. | Popup says "No article found on this page."; nothing changes. | [ ] | [ ] |
+
+### 3F Single-page app and persistence
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 3.37 | Open http://localhost:5500/spa.html. Reading profile + Focus mode **On**. | Profile applied; yellow advert hidden. | [ ] | [ ] |
+| 3.38 | Click "Sleep cycles", "Habits", "Basics"; then wait 5 s (it re-renders itself, "Render #" changes). | Profile stays; the new advert is hidden every time without flashing. | [ ] | [ ] |
+| 3.39 | Close Chrome completely (all windows), open it again (test profile), open the SPA sample. | Both are still on. Badge **2**. | [ ] | [ ] |
+| 3.40 | Both **Off**, then click a SPA button. | Advert visible; nothing re-applied; no badge. | [ ] | [ ] |
+
+> **State after phase 3:** all adaptations **Off**, Timed session = No timer,
+> Comfortable preset, low-vision White on black 150 %. Automation still
+> **Only when I ask**. Chrome may have been restarted: keep the samples
+> server running (restart `npm run samples` if you closed its terminal).
+
+---
+
+## Phase 4 — Popup keyboard and screen-reader use (WCAG 2.2) — 5 min
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 4.1 | Open the popup on the dense article. Use only Tab, Shift+Tab, Space, Enter and arrow keys. | Every button, menu, radio button and checkbox can be reached and used. Leave everything as it was. | [ ] | [ ] |
+| 4.2 | Watch the focus while tabbing. | A visible focus ring at all times. | [ ] | [ ] |
+| 4.3 | Screen reader on, Tab through the popup. Turn it off. | On/Off buttons are read with their name and "toggle button, pressed / not pressed"; menus, radio buttons and checkboxes have labels. | [ ] | [ ] |
+| 4.4 | Windows Settings → dark mode on. Open the popup and dashboard. Turn dark mode back to what you use. | Readable in dark mode; good contrast. | [ ] | [ ] |
+| 4.5 | Chrome settings → Appearance → Page zoom 150 %. Open the popup. Set zoom back to 100 %. | Still usable, nothing cut off. | [ ] | [ ] |
+
+---
+
+## Phase 5 — Undo exactness (automated, 3 min)
+
+Run in Terminal 1 (it starts its own test browser; your Chrome is not touched):
 
 ```powershell
 npm run check:undo
 ```
 
-Turns every adaptation on and off in several option variants (3 profile
-variants, both header modes, ruler, 2 low-vision variants, reader view) on the
-dense article and the cluttered page, compares the page's outerHTML before and
-after, and prints one line per variant (`identical` / `DIFFERENT` / `skipped`).
-For a difference it shows where the HTML first differs and any AdaptLens
-markers left behind. It also runs inside `npm run test:e2e`.
+| # | Expected | W | F |
+|---|---|---|---|
+| 5.1 | Every line says `identical` (or `skipped` for reader view on a page with no article). No `DIFFERENT`. Ends with "passed". | [ ] | [ ] |
 
-Real pages (PowerShell; the test browser fetches them, the extension does not):
+Afterwards run `npm run build:dev` again (check:undo makes a release build)
+and reload AdaptLens on `chrome://extensions`, then reload open sample tabs.
 
-```powershell
-$env:UNDO_URLS="https://developer.mozilla.org/en-US/docs/Web/HTML/Element/p,https://www.bbc.com/news"; npm run check:undo
+---
+
+## Phase 6 — Sensing: feature panel and labelling (M3) — 15 min
+
+**Turn on now and leave on until the end of the script:** Popup → Research
+tools → **Show the feature panel on pages**.
+
+### 6A Feature panel (dense article)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 6.1 | Tick **Show the feature panel on pages** on the dense article. | Panel "AdaptLens features (debug)" bottom-left, a Prediction box on top (Struggling now, Page difficulty, Site category, Model, Decision) and 14 rows with numbers. | [ ] | [ ] |
+| 6.2 | Read the page measures. | `fleschPage` low (below 30, can be negative); `avgLineLengthChars` well above 75. | [ ] | [ ] |
+| 6.3 | Look at **Decision**. | "wait: automation level: manual (AdaptLens only acts when you ask)". This is why nothing has popped up so far. | [ ] | [ ] |
+| 6.4 | Scroll down two screens, then back up past what you read. Wait 5 s. | `scrollBacksPerMin` above 0. Small wiggles don't count. | [ ] | [ ] |
+| 6.5 | Don't touch mouse or keyboard for 20 s. | `idleFraction` rises; falls again over the next minute once you move. | [ ] | [ ] |
+| 6.6 | Switch to another tab for 10 s, come back. | `tabSwitches` = 1 and `hiddenFraction` > 0; both back to 0 after a minute. | [ ] | [ ] |
+| 6.7 | Select a sentence. | `selections` +1 within 5 s. | [ ] | [ ] |
+| 6.8 | Ctrl + `+` twice, then Ctrl + 0. | `zoomChanges` ≥ 1, `zoomLevel` ≈ 1.2 before resetting. | [ ] | [ ] |
+| 6.9 | Stay on one screen of text for 30 s, moving the mouse now and then. | `secondsPer100Words` and `meanParagraphDwellSec` grow. | [ ] | [ ] |
+| 6.10 | Open the cluttered page. | `distractions` clearly higher than on the dense article. | [ ] | [ ] |
+| 6.11 | Focus mode **On**, wait up to 35 s. Then Focus mode **Off**. | `distractions` drops while focus mode is on. | [ ] | [ ] |
+| 6.12 | F12 → Network → Fetch/XHR, use the page for a minute. | No requests from AdaptLens. | [ ] | [ ] |
+
+### 6B Labelling mode
+
+**Turn on for this part only:** Research tools → **Labelling mode**, Ask every **10 seconds (dev build only)**.
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 6.13 | Dense article: scroll and read ~10 s. | Bottom-right: "Is this section hard to read?" with **Yes**, **No**, **Not now**; focus on Yes. | [ ] | [ ] |
+| 6.14 | Click **Yes**. | Closes. Popup → Research tools: "1 saved." | [ ] | [ ] |
+| 6.15 | Next question: press **Escape**. | Closes, count unchanged. | [ ] | [ ] |
+| 6.16 | Next question: ignore it for 30 s. | It goes by itself; count unchanged. | [ ] | [ ] |
+| 6.17 | Leave the mouse alone for over 30 s, or switch tabs. | No questions while you're away. | [ ] | [ ] |
+| 6.18 | Screen reader on when a question appears. Turn it off. | Announced as a dialog; Tab moves between the three buttons. | [ ] | [ ] |
+| 6.19 | Answer **No** to one more question. | Count 2. | [ ] | [ ] |
+| 6.20 | **Turn Labelling mode off now** (untick) while a question is showing, if one is. | The question disappears; no more questions. | [ ] | [ ] |
+
+> **State after phase 6:** feature panel **On** (stays on). Labelling mode
+> **Off** (must stay off). 2 labelled answers saved. Automation **Only when I
+> ask**.
+
+---
+
+## Phase 7 — User model and prediction (M4) — 10 min
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 7.1 | Reload the dense article. | Model: **hand-set prior**. Page difficulty shows at once, over 60 %. Site category: **other**. Struggling now: "no reading yet". | [ ] | [ ] |
+| 7.2 | Open http://localhost:5500/ (index). | Page difficulty clearly lower than the dense article. | [ ] | [ ] |
+| 7.3 | Back on the dense article, wait 5 s. | Struggling now: "NN % → ok/maybe/struggling (latest NN %)". | [ ] | [ ] |
+| 7.4 | Make the window narrow (about half the screen). Press **End**, wait 1 s, press **Home**, wait 1 s; repeat 10 times. Select a sentence, zoom in once (Ctrl +), then Ctrl 0. Watch for 30 s. | "latest" jumps first, the smoothed % follows over 2–3 updates; the level becomes **maybe** or **struggling**. | [ ] | [ ] |
+| 7.5 | Now read calmly downwards, no scrolling back, for 60–90 s. | The % falls; "struggling" ends only once clearly lower (no flicker). | [ ] | [ ] |
+| 7.6 | Open https://developer.mozilla.org/en-US/docs/Web/HTML/Element/p, a https://www.bbc.com/news article, and any https://www.reddit.com thread. | Site category: docs, news, forum, each "(known site)". | [ ] | [ ] |
+| 7.7 | On the SPA sample click its navigation buttons. | Page difficulty and struggle restart after the next update. | [ ] | [ ] |
+| 7.8 | Popup → Open dashboard → "Your reading needs": tick "I get distracted easily…". Reload the dashboard. | Still ticked (saved). | [ ] | [ ] |
+| 7.9 | Keyboard: Tab through the three checkboxes; screen reader reads each label and hint. | All reachable, visible focus. | [ ] | [ ] |
+| 7.10 | Click **Clear my answers**. | All unticked. | [ ] | [ ] |
+
+> **State after phase 7:** no reading needs ticked (important: they change
+> AdaptLens's first guesses in phase 8). Everything else as after phase 6.
+
+---
+
+## Phase 8 — Suggestions (M5, M6) — 20 min
+
+**Change now:** Popup → **Suggest changes**. Check labelling mode is **off**
+and the feature panel **on**.
+
+How suggestions work here: when a page **looks** very hard, AdaptLens may
+suggest something 10–60 s after it opens (never in the first 10 s). After
+any action it waits 2 minutes (5 after a "no") and does at most 3 things per
+page. **To get a new suggestion quickly, reload the tab.** If nothing comes
+within 60 s, read the Decision row: it says why.
+
+### 8A Accept and keep
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 8.1 | Close every tab except one. Open the dense article (normal window width), click once in the text and wait. | Within 10–20 s a card at the bottom right: "AdaptLens · Try …? It gives …. · Why: This page looks hard to read" with **Turn on**, **Not now**, **Don't suggest this on sites like this**. The Decision row says "suggest …". Your focus did **not** move (typing or scrolling still goes to the page). | [ ] | [ ] |
+| 8.2 | Press **Alt+Shift+A**. | Focus jumps to the card's first button; Tab moves through the three buttons. | [ ] | [ ] |
+| 8.3 | Click **Turn on**. | The card goes; that adaptation appears on the page; a toast bottom centre: "… is on for this tab. You can undo it here or from the AdaptLens toolbar button." with **Undo**, **Don't do this on sites like this**, **OK**. | [ ] | [ ] |
+| 8.4 | Hover the toolbar icon; look at the badge. | Badge **1**, **purple**; tooltip "AdaptLens: 1 adaptation on (1 by AdaptLens on this tab)". | [ ] | [ ] |
+| 8.5 | Open the cluttered page in a second tab. | That adaptation is **not** on there (AdaptLens's own changes are for one tab). Close tab 2. | [ ] | [ ] |
+| 8.6 | On tab 1, hover over the toast for 20 s, then move away. | It stays while hovered, hides a few seconds after you leave. | [ ] | [ ] |
+| 8.7 | Open the popup. | That row shows **On** and "Switched on by AdaptLens for this tab only. Keep on in all tabs". At the top: "Last change by AdaptLens: …" with **Undo**. | [ ] | [ ] |
+| 8.8 | Close the popup and **wait 70 s** without switching it off. | Nothing visible (it is counted as **kept** in the background; phase 11 shows it). | [ ] | [ ] |
+| 8.9 | Popup → **Keep on in all tabs**. | The "this tab only" note goes; badge turns **blue**; a new tab of the cluttered page has it too. | [ ] | [ ] |
+| 8.10 | Switch that adaptation **Off** in the popup. | Off in every tab; no badge. | [ ] | [ ] |
+
+### 8B Undo, "Not now", "Don't suggest"
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 8.11 | Reload the dense article, wait for a card, **Turn on**, then click **Undo** in the toast. | The page goes back exactly (console check `null`); no badge. | [ ] | [ ] |
+| 8.12 | Reload, wait for a card, **Turn on**, close the toast with **OK**. Open the popup and click **Undo** next to "Last change by AdaptLens". | The change goes; the "Last change" line disappears. | [ ] | [ ] |
+| 8.13 | **Reset the learning** so the next steps have offers left: dashboard → **Reset what AdaptLens learned…** → **Yes, reset**. Close the dashboard. | "AdaptLens forgot what it learned." | [ ] | [ ] |
+| 8.14 | Reload the dense article, wait for a card, press **Escape**. | The card closes (counts as "Not now"). Decision row soon says "cooling down (… s left)", about 5 minutes. | [ ] | [ ] |
+| 8.15 | Reload, wait for a card. Note which adaptation it offers, click **Don't suggest this on sites like this**. | The card closes. | [ ] | [ ] |
+| 8.16 | Reload 3–4 more times, accepting nothing (click **Not now** each time). | The blocked adaptation from 8.15 is **never** offered again. (If the Decision row says "below suggest bar", AdaptLens has run out of good offers: that's expected after several "no"s.) | [ ] | [ ] |
+
+### 8C When AdaptLens holds back
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 8.17 | **Reset the learning** again (as in 8.13). Reload the dense article, then within 10 s open the page console (F12) and run `document.body.insertAdjacentHTML('afterbegin','<textarea id="t"></textarea>'); t.focus()`. Click into the new box and keep typing for 30 s. | No card while you type; Decision row "wait: you are typing". Reload the page afterwards (removes the box). | [ ] | [ ] |
+| 8.18 | Reload; look at the panel in the first 10 s. | Decision "wait: page just opened". | [ ] | [ ] |
+| 8.19 | Open a YouTube video and let it play, with the feature panel on. Watch the Decision row for a minute. Close the tab. | It never suggests while the video plays; when it gives numbers the bar is higher ("… below suggest bar 0.6x" instead of 0.35–0.5). | [ ] | [ ] |
+| 8.20 | Reload the dense article; while a card is showing, popup → **Only when I ask**. | The card disappears at once. Decision "wait: automation level: manual …". | [ ] | [ ] |
+| 8.21 | Popup → **Suggest changes** again. Screen reader on, reload the dense article and wait for a card. Turn it off after. | The card text is read out **without** focus moving. | [ ] | [ ] |
+
+> **State after phase 8:** automation **Suggest changes**, no adaptations on,
+> feature panel on, labelling off. The learned model has a few counts from
+> 8.14–8.21.
+
+---
+
+## Phase 9 — Automatic changes and learned choices (M5) — 15 min
+
+Reaching "AdaptLens changes the page by itself" naturally takes several
+reading sessions: it must first **learn** that you keep an adaptation. For
+testing we give it that history directly. Open the **service worker console**
+(`chrome://extensions` → AdaptLens → "service worker") and paste:
+
+```js
+// Test history: on "other" sites, when really struggling, the adaptation in `fav`
+// was always kept and everything else undone. Keeps your reading needs and choices.
+const fav = 'reading-ruler';
+const ids = ['reading-profile', 'focus-mode', 'reading-ruler', 'low-vision', 'reader-view'];
+const arms = (favKept) => Object.fromEntries(ids.map((id) => [id, id === fav && favKept ? { kept: 30, undone: 0 } : { kept: 0, undone: 30 }]));
+const { userModel: m = { version: 2, traits: [], options: {} } } = await chrome.storage.local.get('userModel');
+await chrome.storage.local.set({ userModel: { ...m, version: 2, blocked: {}, preferences: { 'other/struggling': arms(true), 'other/maybe': arms(false) } } });
+'done: ' + fav
 ```
 
-Pages that change their own HTML while idle (live tickers, rotating ads) are
-flagged in the report as noisy; a difference there is not necessarily ours.
-To check one adaptation by hand: F12 → Elements → right-click `<html>` → Copy
-outerHTML before and after, and diff them.
+Later steps paste it again with a different `fav` (change only the third line).
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 9.1 | Paste the snippet, press Enter. | Prints `'done: reading-ruler'`. | [ ] | [ ] |
+| 9.2 | Popup → **Make changes for me**. | Selected. | [ ] | [ ] |
+| 9.3 | Make the window narrow (half the screen). Open the dense article. Wait 15 s: no card should appear. | Decision "wait: … below suggest bar" (the page's look alone is never enough for an automatic change). | [ ] | [ ] |
+| 9.4 | Act out struggling: **End**, wait 1 s, **Home**, wait 1 s, repeat; move the mouse now and then; select a sentence. Keep going until something happens (usually 20–60 s). | Struggling now reaches **struggling**. The reading ruler switches on **by itself** and a toast says "AdaptLens turned on the reading ruler on this tab because …", naming real signals (e.g. "you scrolled back to re-read several times", "the lines are very long"). Badge purple. | [ ] | [ ] |
+| 9.5 | Click **Undo** in the toast. | The ruler goes; page exact (console check `null`). | [ ] | [ ] |
+| 9.6 | Paste the snippet again with `const fav = 'reader-view';` (reader view becomes the favourite). Reload the dense article and repeat 9.4. | Reader view is **only suggested** (a card), never switched on by itself, because it replaces how the page is shown. Click **Don't suggest this on sites like this** (phase 12 unblocks it). | [ ] | [ ] |
+| 9.7 | Learned choice: on the cluttered page popup → Reading profile **On**, preset **Dyslexia-friendly**, then **Off**. | Dashboard → "Your remembered choices": Reading profile: "dyslexia friendly" preset. | [ ] | [ ] |
+| 9.8 | Paste the snippet again with `const fav = 'reading-profile';`. Reload the dense article and repeat 9.4. | AdaptLens turns on the reading profile by itself **with the OpenDyslexic font** (your remembered choice). Click **OK** on the toast, then popup → Reading profile **Off**. | [ ] | [ ] |
+| 9.9 | Popup → **Suggest changes**. | Selected. | [ ] | [ ] |
+
+> **State after phase 9:** automation **Suggest changes**; no adaptations on;
+> remembered choice: Dyslexia-friendly profile; reader view blocked on "other"
+> sites; learned counts from the test snippet. Window back to full width.
 
 ---
 
-## 10. Popup and keyboard accessibility (WCAG 2.2)
+## Phase 10 — Pause on a site (M5, M6) — 5 min
 
-| ID | Steps | Expected |
-|---|---|---|
-| KB-01 | Open the popup, use only **Tab / Shift+Tab / Space / Enter / arrow keys**. | Every button, menu and checkbox can be reached and used. |
-| KB-02 | Watch the focus while tabbing. | Always a visible red focus ring. |
-| KB-03 | Screen reader on the popup. | Each On/Off button is announced with its name and as "toggle button, pressed / not pressed". Menus and checkboxes have labels. |
-| KB-04 | Windows dark mode (or Chrome dark theme) on, open popup and dashboard. | Readable in dark mode; text contrast still good. |
-| KB-05 | Zoom the popup (Ctrl + scroll is not available; instead set Chrome's default zoom to 150 % in settings). | Popup still usable, nothing cut off. |
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 10.1 | Open the cluttered page and the dense article (two tabs). Popup → Reading ruler **On**. | Ruler in both tabs; badge **1** blue. | [ ] | [ ] |
+| 10.2 | Popup → **Pause on localhost**. | Popup: "Paused: AdaptLens does nothing on this site…", button now **Resume on localhost**. In both tabs: ruler gone, feature panel gone; console check `null`. Badge **II** grey; tooltip "AdaptLens: paused on this site". | [ ] | [ ] |
+| 10.3 | Try Reader view **On** in the popup (the one adaptation sent straight to the page). | Refused: "AdaptLens is paused on this site." | [ ] | [ ] |
+| 10.4 | Reload one of the tabs. Watch it for 60 s. | Console "AdaptLens paused on this site". No card, no panel, nothing applied. | [ ] | [ ] |
+| 10.5 | Open https://en.wikipedia.org/wiki/Reading in a new tab. | Ruler **is** on there; other sites aren't paused. | [ ] | [ ] |
+| 10.6 | Back on a localhost tab: popup → **Resume on localhost**. | Ruler and feature panel come back in both localhost tabs; badge **1** blue. | [ ] | [ ] |
+| 10.7 | Reading ruler **Off**. Pause localhost again (needed for phase 12, step 12.6). | Badge **II**. | [ ] | [ ] |
 
----
-
-## 11. Real sites (quick smoke test; full breakage list is M7)
-
-Try each adaptation on, then off, on: a news site, MDN docs, Reddit.
-Note anything that breaks layout, hides the article, misses obvious ads, or
-does not come back after Off.
-
-| ID | Site | Notes |
-|---|---|---|
-| RS-01 | News site (e.g. bbc.com/news article) | |
-| RS-02 | MDN (developer.mozilla.org, any reference page) | |
-| RS-03 | Reddit (a post with comments) | |
+> **State after phase 10:** localhost **paused**; nothing on; automation
+> **Suggest changes**.
 
 ---
 
-## 11a. Sensing: the feature panel (M3)
+## Phase 11 — Real sites (smoke test) — 15 min
 
-Uses `npm run build:dev`. Open http://localhost:5500/dense-article.html.
-Popup → **Research tools** (click to expand) → tick **Show the feature panel on pages**.
+Automation stays **Suggest changes** (if a card appears, click **Not now**).
+For each site switch every adaptation **On, look, Off** one at a time, and
+note anything that breaks the layout, hides the article, misses obvious ads
+or doesn't come back after Off.
 
-| ID | Steps | Expected |
-|---|---|---|
-| SE-01 | Tick the box. | A panel "AdaptLens features (debug)" appears bottom-left on the page at once, with 14 rows and numbers (not dashes). |
-| SE-02 | Look at the page measures. | `fleschPage` is low (the dense sample is very hard: below 30, even negative). `avgLineLengthChars` is high (full-width lines, well above 75). |
-| SE-03 | Open http://localhost:5500/cluttered.html with the panel on. | `distractions` is clearly higher than on the dense article (sidebars, ads, floating promo). |
-| SE-04 | On the cluttered page, switch **Focus mode** on, wait up to 35 s. | `distractions` drops (page measures refresh every 30 s and right after an adaptation changes). |
-| SE-05 | Scroll down a screen or two, then back up past what you read. Wait up to 5 s. | `scrollBacksPerMin` goes above 0. Small up/down wiggles do **not** count. |
-| SE-06 | Leave the mouse and keyboard alone for 20 s. | `idleFraction` rises. Move the mouse: it falls again over the next minute. |
-| SE-07 | Switch to another tab for 10 s, come back. | `tabSwitches` = 1 and `hiddenFraction` > 0, both fall back to 0 after a minute. |
-| SE-08 | Select a sentence with the mouse. | `selections` goes up by 1 within 5 s. |
-| SE-09 | Press Ctrl + `+` twice. | `zoomChanges` ≥ 1, `zoomLevel` ≈ 1.2. Ctrl + 0 to reset. |
-| SE-10 | Sit on one screen of text for 30 s, moving the mouse now and then. | `secondsPer100Words` and `meanParagraphDwellSec` grow. On a screen with no paragraphs (top of the SPA sample) they stay 0. |
-| SE-11 | Tab to the panel's **Close** button and press Enter. | Panel disappears from every tab; the popup box is unticked. |
-| SE-12 | F12 → Elements with the panel on. | Only one `<adaptlens-ui data-adaptlens-host="debug-panel">` added at the end of `<html>`; the page's own HTML is unchanged. |
-| SE-13 | F12 → Network, filter by "Fetch/XHR", use the page for a minute. | No requests from AdaptLens (everything stays on the device). |
+| # | Site | Expected | W | F |
+|---|---|---|---|---|
+| 11.1 | A BBC News article (https://www.bbc.com/news, open any story) | Article readable with each adaptation; focus mode hides most clutter; reader view finds the article; Off restores it. | [ ] | [ ] |
+| 11.2 | MDN, https://developer.mozilla.org/en-US/docs/Web/HTML/Element/p | Code stays monospace; icons stay icons with the reading profile; Off restores. | [ ] | [ ] |
+| 11.3 | A Reddit post with comments | Usable with each adaptation; Off restores. | [ ] | [ ] |
+| 11.4 | https://en.wikipedia.org/wiki/Dyslexia | Reading profile and ruler work on a long article; reader view works. | [ ] | [ ] |
 
-The bar column is the normalised value (0–1) the classifier will read. Hover a
-row for what the feature means.
+Notes:
 
 ---
 
-## 11b. Labelling mode and export (M3)
+## Phase 12 — Dashboard (M6) — 10 min
 
-Uses `npm run build:dev` so the **Ask every: 10 seconds** option is available.
-Popup → Research tools → tick **Labelling mode** and pick **10 seconds**.
+Popup → **Open dashboard**.
 
-| ID | Steps | Expected |
-|---|---|---|
-| LB-01 | Open the dense article, scroll and read for ~10 s. | Bottom-right box: "Is this section hard to read?" with **Yes**, **No**, **Not now**. Keyboard focus is on **Yes**. |
-| LB-02 | Click **Yes**. | Box closes. Popup → Research tools says "1 saved." |
-| LB-03 | Wait for the next question, press **Escape**. | Box closes, count unchanged. |
-| LB-04 | Wait for the next question and ignore it for 30 s. | It disappears by itself; count unchanged. |
-| LB-05 | Click into a text field (e.g. the address bar does not count; use a search box on a real site) and keep typing past the interval. | No question appears while you type; it comes once you click out. |
-| LB-06 | Switch to another tab, or leave the mouse alone for over 30 s. | The clock pauses: no question while away. |
-| LB-07 | Screen reader (NVDA/Narrator) on when a question appears. | Announced as a dialog "Is this section hard to read?" with its description. Tab moves between the three buttons. |
-| LB-08 | Popup → **Open dashboard**. | "Labelled reading data" shows answers saved, "Hard to read" and "Not hard" counts. |
-| LB-09 | Click **Export JSON**. | `adaptlens-labels-YYYY-MM-DD.json` downloads. Open it: `"format": "adaptlens-labels"`, 14 `featureNames`, one sample per answer, `site` is the hostname only, **no page text anywhere**. |
-| LB-10 | **Delete answers…** → **Cancel**, then **Delete answers…** → **Delete**. | Cancel keeps them; Delete sets the count to 0. |
-| LB-11 | Untick Labelling mode while a question is open. | The question disappears in every tab; no more questions. |
-| LB-12 | Release build (`npm run build`). | The 10-second option is not in the popup; questions come every 60 s. |
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 12.1 | Read "What AdaptLens has learned". | Tables per kind of site and level, e.g. "Sites like this, when reading seemed hard", with Kept / Undone / Chance you keep it (bar + percent). The test history from phase 9 shows (e.g. 30 kept). | [ ] | [ ] |
+| 12.2 | Read "What AdaptLens did and why". | Newest first, each with date and time, e.g. "localhost: Turned on by itself easier-to-read text because …", "You blocked reader view", "You undid the reading ruler", "You said "Not now" to …", "Suggested … because this page looks hard to read". Site **name only** (no full addresses). | [ ] | [ ] |
+| 12.3 | "Never offered": "Reader view on sites like this" (from 9.6). Click **Unblock**. | It disappears ("Nothing blocked."). | [ ] | [ ] |
+| 12.4 | "Your remembered choices": click **Forget** on the reading profile. | It disappears. | [ ] | [ ] |
+| 12.5 | Screen reader on the dashboard, then off. | Headings in order; tables have captions and column headers; buttons say what they act on (e.g. "Forget choice for Low-vision mode"). | [ ] | [ ] |
+| 12.6 | "Paused sites": **Resume** next to localhost. | It disappears ("None…"); localhost tabs get the feature panel back; badge empty. | [ ] | [ ] |
+| 12.7 | "Labelled reading data" → **Export JSON**. | `adaptlens-labels-YYYY-MM-DD.json` downloads with 2 samples, 14 `featureNames`, hostname only, no page text. | [ ] | [ ] |
+| 12.8 | **Export all my data**. Open the file in a text editor. | `adaptlens-data-YYYY-MM-DD.json` with `settings`, `userModel`, `adaptations`, `activity`, `labels`. No page text or full web addresses. | [ ] | [ ] |
+| 12.9 | **Reset what AdaptLens learned…** → **Cancel**. | Nothing changes; the tables are still there. | [ ] | [ ] |
+| 12.10 | **Reset what AdaptLens learned…** → **Yes, reset**. | "Nothing learned yet…", activity "Nothing yet.", remembered choices "None yet". Automation level still **Suggest changes**; labelled data still 2. | [ ] | [ ] |
+| 12.11 | **Delete answers…** → **Delete** (labelled data). | Count 0. | [ ] | [ ] |
+| 12.12 | Open the dense article in another tab and switch Focus mode **On** (popup). Back on the dashboard: **Delete everything…** → **Yes, delete everything**. | The dashboard turns into onboarding step 1. The article tab is back to normal at once (console check `null`, panel gone). Popup: "Not set up yet." | [ ] | [ ] |
 
-The export format is documented in `ml/collect/README.md`.
+> **State after phase 12:** AdaptLens is **not set up** (all data deleted).
 
 ---
 
-## 12. Automated tests (run before every commit)
+## Phase 13 — Release build (5 min)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| 13.1 | Terminal 1: `npm run build`. `chrome://extensions` → **Remove** AdaptLens → **Load unpacked** `dist`. Go through onboarding (Turn on → Next → Next). | Popup title without "(dev build)". | [ ] | [ ] |
+| 13.2 | Popup → Focus mode → Timed session menu; Research tools → Ask every. | No "1 minute" option; no "10 seconds" option. | [ ] | [ ] |
+| 13.3 | Open the dense article, F12 → Network, use AdaptLens for a minute (switch something on and off). | No requests from AdaptLens; fonts load only from `chrome-extension://`. | [ ] | [ ] |
+
+---
+
+## Phase 14 — Automated tests (before every commit)
 
 ```powershell
 npm run typecheck
-npm test
-npm run test:e2e
-npm run check:undo
 ```
 
-- `npm test`: unit tests (Vitest + jsdom) — storage, messages, every
-  intervention's apply/undo on every sample page, focus heuristics, reader view
-  sanitising, SPA observer, shared adaptations, focus-session timing, M3
-  signals (syllables/Flesch, scroll-back detector, window summary, layout
-  measures, distraction count, normalisation, label storage cap, export file,
-  labelling-question timing).
-- `npm run test:e2e`: builds, then drives Playwright's Chromium with the
-  extension loaded: consent flow, every intervention from the real popup on
-  every sample, SPA re-renders, keyboard use of reader view, adaptations
-  across tabs, stopping a focus session in all tabs, the feature panel
-  (14 features, scroll-back detection, Close), labelling mode (question →
-  stored answer → JSON export → delete; Escape stores nothing).
-- Every E2E test fails if any page logs an error from `chrome-extension://`,
-  "Failed to fetch dynamically imported module" or an `AdaptLens:` error, and
-  each page load waits for the content script's own log line (a positive check
-  that it started, not just that nothing changed).
-- E2E needs a normal terminal (it cannot launch a browser from Claude's
-  sandboxed shell). First time only: `npx playwright install chromium`.
+```powershell
+npm test
+```
+
+```powershell
+npm run test:e2e
+```
+
+```powershell
+python ml/train.py --selftest
+```
+
+| # | Expected | W | F |
+|---|---|---|---|
+| 14.1 | Typecheck: no output. | [ ] | [ ] |
+| 14.2 | Unit tests: 160 passed. | [ ] | [ ] |
+| 14.3 | E2E: 34 passed (it includes the undo check). | [ ] | [ ] |
+| 14.4 | train.py: "selftest passed". | [ ] | [ ] |
+
+What they cover:
+- `npm test` (Vitest + jsdom): storage, messages, every adaptation's
+  apply/undo on every sample, SPA observer, shared adaptations, focus timing,
+  M3 signals and labelling, M4 classifier/rules/smoothing/categories, M5 bandit
+  (sampling, learning a simulated user, cold start), every controller rule,
+  explanations, tab-only adaptations, M6 badge, activity log, reset, export,
+  delete.
+- `npm run test:e2e` (Playwright with the real extension): consent, every
+  adaptation from the popup, SPA, cross-tab, feature panel, labelling export,
+  undo exactness, suggestion → accept → toast → Undo learned, blocking,
+  automation levels, automatic change with explanation, pause/resume, popup
+  Undo, badge colour, onboarding steps, dashboard view/unblock/forget/resume,
+  export, reset, delete everything.
+- Every E2E test fails on any `chrome-extension://` or `AdaptLens:` error.
+- E2E needs a normal terminal. First time only: `npx playwright install chromium`.
+
+Training after the pilot (team):
+
+```powershell
+python ml/train.py ml/data/pilot/*.json
+```
+
+Prints accuracy against the "always guess" baseline and writes
+`ml/weights.json`; after `npm run build` the panel's Model row says `trained`.
+
+---
+
+## Notes and failures
+
+| Step | Who | What happened |
+|---|---|---|
+| | | |

@@ -17,7 +17,10 @@ import {
   onSettingsChanged,
   setAdaptation,
   updateSettings,
+  updateUserModel,
 } from '../shared/storage';
+import { rememberOptions } from '../intelligence/user-model';
+import { AutomationControl } from './AutomationControl';
 import {
   INTERVENTION_IDS,
   isPerTab,
@@ -135,9 +138,16 @@ export function Popup() {
     })();
   }, [settings?.consented]);
 
-  /** Turns an intervention on or off: saved for all tabs, or sent to this tab for reader view. */
+  const isLocal = (id: InterventionId) => pageState?.local.includes(id) ?? false;
+
+  /**
+   * Turns an intervention on or off: saved for all tabs, or sent to this tab
+   * for reader view and for adaptations AdaptLens switched on in this tab only.
+   */
   async function setOn(id: InterventionId, on: boolean, nextOptions: InterventionOptions) {
-    if (!isPerTab(id)) {
+    // Options the user picks are learned, so AdaptLens uses them when it applies this itself.
+    if (on) void updateUserModel((model) => rememberOptions(model, id, nextOptions[id]));
+    if (!isPerTab(id) && !isLocal(id)) {
       await setAdaptation(id, on ? nextOptions[id] : null);
       return;
     }
@@ -157,7 +167,35 @@ export function Popup() {
   }
 
   const isOn = (id: InterventionId) =>
-    isPerTab(id) ? (pageState?.active.includes(id) ?? false) : saved?.[id] !== undefined;
+    isPerTab(id) ? (pageState?.active.includes(id) ?? false) : saved?.[id] !== undefined || isLocal(id);
+
+  /** Re-reads the page's state (after pausing, or after a change made elsewhere). */
+  async function refreshPageState() {
+    if (tabId === null) return;
+    try {
+      setPageState(await sendToTab(tabId, { type: 'GET_INTERVENTIONS' }));
+    } catch {
+      setPageStatus('not-running');
+    }
+  }
+
+  /** Undo from the popup: switches it off on this tab; AdaptLens learns it as undone. */
+  async function undoLastChange() {
+    const change = pageState?.lastChange;
+    if (!change) return;
+    await setOn(change.id, false, options);
+  }
+
+  async function togglePause() {
+    if (!settings || !pageState) return;
+    const host = pageState.hostname;
+    const pausedSites = pageState.paused
+      ? settings.pausedSites.filter((site) => site !== host)
+      : [...settings.pausedSites, host];
+    await updateSettings({ pausedSites });
+    // The page reacts through storage; give it a moment, then show its new state.
+    setTimeout(() => void refreshPageState(), 300);
+  }
 
   /** The per-tab toggle needs the page; shared toggles work even on pages AdaptLens cannot change. */
   const canToggle = (id: InterventionId) => (isPerTab(id) ? pageState !== null : saved !== null);
@@ -230,6 +268,17 @@ export function Popup() {
         </p>
       )}
 
+      {pageState?.lastChange && (
+        <div className="last-change" data-testid="last-change">
+          <p>
+            <strong>Last change by AdaptLens:</strong> {pageState.lastChange.text}
+          </p>
+          <button type="button" className="secondary" data-testid="undo-last-change" onClick={() => void undoLastChange()}>
+            Undo
+          </button>
+        </div>
+      )}
+
       <p className="muted hint">Adaptations stay on in all tabs until you switch them off. Reader view is for this page only.</p>
       <ul className="interventions" aria-label="Adaptations">
         {INTERVENTION_IDS.map((id) => (
@@ -248,11 +297,37 @@ export function Popup() {
                 {isOn(id) ? 'On' : 'Off'}
               </button>
             </div>
+            {isLocal(id) && (
+              <p className="hint local" data-testid={`local-${id}`}>
+                Switched on by AdaptLens for this tab only.{' '}
+                <button
+                  type="button"
+                  className="link"
+                  data-testid={`keep-all-${id}`}
+                  onClick={() => void setAdaptation(id, options[id]).then(refreshPageState)}
+                >
+                  Keep on in all tabs
+                </button>
+              </p>
+            )}
             <OptionControls id={id} options={options} onChange={changeOptions} />
           </li>
         ))}
       </ul>
 
+      {settings !== null && pageState !== null && (
+        <div className="pause-row">
+          <button type="button" className="secondary" data-testid="pause-site" aria-pressed={pageState.paused} onClick={() => void togglePause()}>
+            {pageState.paused ? `Resume on ${pageState.hostname}` : `Pause on ${pageState.hostname}`}
+          </button>
+          {pageState.paused && (
+            <p className="hint" data-testid="paused-note">
+              Paused: AdaptLens does nothing on this site (no adaptations, no measuring) until you resume.
+            </p>
+          )}
+        </div>
+      )}
+      {settings !== null && <AutomationControl level={settings.automationLevel} />}
       {settings !== null && <ResearchTools settings={settings} />}
 
       <div className="footer">

@@ -74,3 +74,69 @@
 - Flesch is English-only; zoom detection also fires on moving between monitors with different
   scaling; scroll-back thresholds need tuning from pilot data (see decisions.md M3 limits).
 - Pause-on-site (`pausedSites`) does not stop sensing yet: that setting has no UI until M6.
+
+## M4 — User model and prediction (2026-12-08)
+
+**Done**
+- Struggle classifier (logistic regression, `src/intelligence/classifier.ts`) with weights bundled
+  from `ml/weights.json`; validated on load and in tests.
+- Page-difficulty prediction on load from the 4 page measures.
+- Shipped weights are a documented **hand-set prior** (no pilot data yet). `ml/train.py`
+  (numpy + scikit-learn) trains both models from dashboard exports, prints cross-validated
+  accuracy / F1 / ROC AUC / confusion matrix, and refuses tiny datasets; `--selftest` checks it on
+  synthetic data.
+- User model: optional traits (onboarding + dashboard, clearable), learned keep/undo counts per
+  site category and adaptation, current struggle state per tab (smoothed, with hysteresis).
+- Cold-start rules from traits and site category (`rules.ts`).
+- Site category heuristic: news / docs / forum / other with reasons.
+- Feature panel shows struggle %, bucket, page difficulty, site category and model source.
+- Tests: unit 122 (28 new); E2E 22 (onboarding traits and panel prediction added to existing tests).
+
+**To do with the team**
+- Run the pilot (labelling mode), export, `python ml/train.py ml/data/pilot/*.json`, rebuild.
+
+**Known issues**
+- Hand-set weights are a guess until trained; thresholds and prior sizes are reasoned, not fitted.
+- Site categories are rule-based; misfiled sites can be fixed by extending the host list.
+
+## M5 — Adaptation engine and initiative (2026-12-10)
+
+**Done**
+- Contextual bandit (Thompson sampling, Beta per adaptation per site category × struggle bucket),
+  seeded randomness for tests.
+- Mixed-initiative controller: benefit = P(struggle) × P(kept) against interruption-cost-raised
+  bars; automation level as a hard cap; typing / media / own-UI / cooldown / per-page limits; reader
+  view never automatic; page-look evidence only for suggestions.
+- Engine on every tab; learning from accept / keep 60 s / undo / "Not now" / "Don't do this again".
+- Suggestion chip and explanation toast built now (owner: "do it all"): shadow root, no focus
+  stealing, live region, Alt+Shift+A, Escape, hover/focus pauses auto-hide, plain "why".
+- AdaptLens's own changes apply to this tab only; learned counts, blocks and chosen options are
+  global (owner decision). Popup shows tab-only adaptations with "Keep on in all tabs".
+- Popup: automation level (Only when I ask / Suggest / Make changes for me) and Pause/Resume on
+  this site (removes everything there, stops sensing).
+- User model v2 (contexts, blocks, learned options) with migration from v1.
+- Feature panel shows the latest decision and its reason.
+- Tests: unit 151 (29 new); E2E 27 (5 new in engine.spec.ts). Older specs switch the engine to
+  "manual" so suggestions cannot interfere.
+
+**Bug found and fixed**
+- Page-look evidence overrode reading evidence, so a truly struggling reader only got suggestions
+  (see decisions.md M5).
+
+**Known issues**
+- Thresholds and cooldowns are reasoned, not fitted. Counts never decay. Dashboard view/reset of what
+  was learned is M6.
+
+## M6 — Interface (2026-12-10)
+
+**Done**
+- Toast and suggestion chip (built in M5) now also feed an activity log and the popup's "Last change" line with Undo.
+- Status badge: count, blue/purple (yours / by AdaptLens), grey "II" when paused, tooltip in words.
+- Onboarding in 4 steps with plain-language permission explanations, focus management, automation level choice.
+- Dashboard: learned counts and estimates per context, blocks (Unblock), remembered choices (Forget), paused sites
+  (Resume), "What AdaptLens did and why", labelled data (M3), Export all / Reset learned / Delete everything.
+- Delete everything also removes consent; all tabs undo their changes at once (owner decision).
+- Tests: unit 160 (9 new); E2E 34 (6 new in dashboard.spec.ts, 1 new + extra checks in engine.spec.ts).
+
+**Known issues**
+- Export cannot be imported back yet. No per-site breakdown in the dashboard (contexts are per kind of site).

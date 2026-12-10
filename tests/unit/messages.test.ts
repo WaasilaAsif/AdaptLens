@@ -5,8 +5,9 @@ describe('isMessage', () => {
   it('accepts every valid message shape', () => {
     expect(isMessage({ type: 'PING' })).toBe(true);
     expect(isMessage({ type: 'CONTENT_READY', url: 'http://localhost:5500/' })).toBe(true);
-    expect(isMessage({ type: 'SET_BADGE', count: 0 })).toBe(true);
-    expect(isMessage({ type: 'SET_BADGE', count: 3 })).toBe(true);
+    expect(isMessage({ type: 'SET_BADGE', count: 0, byAdaptLens: 0, paused: false })).toBe(true);
+    expect(isMessage({ type: 'SET_BADGE', count: 3, byAdaptLens: 1, paused: true })).toBe(true);
+    expect(isMessage({ type: 'SET_BADGE', count: 3 })).toBe(false);
   });
 
   it('rejects non-objects and unknown types', () => {

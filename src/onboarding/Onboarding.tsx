@@ -1,55 +1,153 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSettings, updateSettings } from '../shared/storage';
+import type { Settings } from '../shared/types';
+import { AutomationControl } from '../popup/AutomationControl';
+import { TraitsForm } from './TraitsForm';
 
-// M1: minimal consent step so the loop can be tested end to end.
-// M6 adds stated needs (traits) and the full permission explanations.
+// Onboarding (M1 consent, M4 traits, M6 steps). Four short steps:
+//   1. what AdaptLens does and what it can access → consent
+//   2. reading needs (optional)
+//   3. how much AdaptLens may do on its own
+//   4. done, with where to find things
+// Nothing runs on any page until step 1's button is pressed.
+
+type Step = 'consent' | 'needs' | 'level' | 'done';
+const STEPS: Step[] = ['consent', 'needs', 'level', 'done'];
+const STEP_TITLES: Record<Step, string> = {
+  consent: 'Welcome to AdaptLens',
+  needs: 'Your reading needs',
+  level: 'How much should AdaptLens do on its own?',
+  done: 'AdaptLens is on',
+};
+
 export function Onboarding() {
-  const [consented, setConsented] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [step, setStep] = useState<Step>('consent');
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    void getSettings().then((settings) => setConsented(settings.consented));
+    void getSettings().then((stored) => {
+      setSettings(stored);
+      // Opened again after setup: go straight to the summary.
+      if (stored.consented) setStep('done');
+    });
   }, []);
 
-  const turnOn = async () => {
-    await updateSettings({ consented: true });
-    setConsented(true);
+  // Each step replaces the page content, so move focus to its heading for
+  // keyboard and screen-reader users (they would otherwise be left on a removed button).
+  const go = (next: Step) => {
+    setStep(next);
+    requestAnimationFrame(() => heading.current?.focus());
   };
 
+  const turnOn = async () => {
+    setSettings(await updateSettings({ consented: true }));
+    go('needs');
+  };
+
+  const index = STEPS.indexOf(step);
+
   return (
-    <main style={{ maxWidth: 640, margin: '0 auto', padding: '2rem 1rem' }}>
-      <h1>Welcome to AdaptLens</h1>
-      <p>
-        AdaptLens notices when a page is hard to read for you and adapts it: spacing, focus mode,
-        a reading ruler, contrast or a reader view. It always explains what it changed and lets you
-        undo it.
+    <main className="onboarding">
+      <p className="muted step-count">
+        Step {index + 1} of {STEPS.length}
       </p>
+      <h1 ref={heading} tabIndex={-1}>
+        {STEP_TITLES[step]}
+      </h1>
 
-      <h2>What it can access, and why</h2>
-      <ul>
-        <li>
-          <strong>Read pages you visit</strong> (content scripts on all sites): to measure how
-          readable the page is and to restyle it. Page text never leaves your device.
-        </li>
-        <li>
-          <strong>Storage</strong>: to keep your settings and what AdaptLens learns, only on this
-          device.
-        </li>
-        <li>
-          <strong>Active tab</strong> and <strong>scripting</strong>: to apply a change to the tab
-          you are using when you ask for it from the toolbar.
-        </li>
-      </ul>
-      <p>AdaptLens makes no network requests and has no account.</p>
+      {step === 'consent' && (
+        <>
+          <p>
+            AdaptLens notices when a page is hard to read for you and adapts it: easier-to-read text, focus mode, a
+            reading ruler, high contrast or a reader view. It always tells you what it changed and why, and lets you
+            undo it.
+          </p>
+          <h2>What it can access, and why</h2>
+          <ul className="permissions" data-testid="permissions">
+            <li>
+              <strong>Read and change the pages you visit</strong> (all sites): to measure how readable a page is and
+              how reading is going (scrolling, pauses, zoom), and to restyle the page. Page text and what you do never
+              leave your device. You can pause any site.
+            </li>
+            <li>
+              <strong>Storage</strong>: to keep your settings and what AdaptLens learns, on this device only. You can
+              see, export or delete all of it on the dashboard.
+            </li>
+            <li>
+              <strong>Active tab</strong> and <strong>scripting</strong>: to change the tab you are using when you
+              ask from the toolbar button, including tabs that were open before you installed AdaptLens.
+            </li>
+          </ul>
+          <p>AdaptLens makes no network requests, sends nothing anywhere and has no account.</p>
+          <button type="button" onClick={() => void turnOn()} data-testid="consent-button">
+            Turn on AdaptLens
+          </button>
+        </>
+      )}
 
-      {consented ? (
-        <p role="status" data-testid="onboarding-done">
-          AdaptLens is on. You can close this tab. Pages that were already open start using it
-          straight away.
-        </p>
-      ) : (
-        <button type="button" onClick={() => void turnOn()} data-testid="consent-button">
-          Turn on AdaptLens
-        </button>
+      {step === 'needs' && (
+        <>
+          <p role="status" data-testid="onboarding-done">
+            AdaptLens is on. Pages that were already open start using it straight away.
+          </p>
+          <p>
+            Ticking what applies helps AdaptLens make better first guesses. It is not a diagnosis, and you can skip it
+            or change it later on the dashboard.
+          </p>
+          <TraitsForm headingLevel={2} />
+          <div className="actions">
+            <button type="button" data-testid="next-needs" onClick={() => go('level')}>
+              Next
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'level' && settings && (
+        <>
+          <p>
+            You can change this any time from the toolbar button. With "Make changes for me", AdaptLens still
+            starts by suggesting, and only changes pages itself once it has learned what you keep.
+          </p>
+          <AutomationControl level={settings.automationLevel} />
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => go('needs')}>
+              Back
+            </button>
+            <button type="button" data-testid="next-level" onClick={() => go('done')}>
+              Next
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'done' && (
+        <>
+          <p data-testid="onboarding-finished">AdaptLens is ready. Here is where to find things:</p>
+          <ul>
+            <li>
+              <strong>Toolbar button</strong> (pin it from the puzzle-piece menu): switch adaptations on or off,
+              change how much AdaptLens may do, pause a site. Its badge counts the changes on the page: blue for
+              yours, purple when AdaptLens made one, "II" when paused.
+            </li>
+            <li>
+              <strong>On a page</strong>: suggestions and explanations appear in a small card at the bottom.{' '}
+              <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> jumps to it; <kbd>Esc</kbd> closes it.
+            </li>
+            <li>
+              <strong>Dashboard</strong>: what AdaptLens learned and did, and buttons to reset, export or delete it.
+            </li>
+          </ul>
+          <div className="actions">
+            <button type="button" data-testid="open-dashboard" onClick={() => chrome.runtime.openOptionsPage()}>
+              Open the dashboard
+            </button>
+            <button type="button" className="secondary" onClick={() => window.close()}>
+              Close this tab
+            </button>
+          </div>
+        </>
       )}
     </main>
   );

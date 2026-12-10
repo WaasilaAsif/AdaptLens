@@ -8,7 +8,7 @@ import { INTERVENTION_IDS, type InterventionId, type InterventionState } from '.
 export type Message =
   | { type: 'PING' }
   | { type: 'CONTENT_READY'; url: string }
-  | { type: 'SET_BADGE'; count: number };
+  | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean };
 
 export type MessageType = Message['type'];
 
@@ -35,7 +35,13 @@ export function isMessage(value: unknown): value is Message {
     case 'CONTENT_READY':
       return typeof candidate.url === 'string';
     case 'SET_BADGE':
-      return typeof candidate.count === 'number' && candidate.count >= 0;
+      return (
+        typeof candidate.count === 'number' &&
+        candidate.count >= 0 &&
+        typeof candidate.byAdaptLens === 'number' &&
+        candidate.byAdaptLens >= 0 &&
+        typeof candidate.paused === 'boolean'
+      );
     default:
       return false;
   }

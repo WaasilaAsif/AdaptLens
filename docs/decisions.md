@@ -197,3 +197,332 @@ adaptation changes the page.
   classifier, combined with the other signals.
 - **Labels are subjective** and come from a small pilot (the team and
   friends). The classifier will reflect these people, not all users.
+
+## M4 — user model and prediction (2026-12-08)
+
+The pipeline on every tab: features every 5 s (M3) → **classifier** →
+**current state** in the **user model**. Site category and page difficulty
+are computed once per page. M4 only predicts. Acting on a prediction is M5
+(bandit and controller). Everything is visible live in the feature panel.
+
+### classifier.ts — struggle classifier and page difficulty
+
+**What it does.** It turns the 14 normalised features into a probability that
+the reader is struggling right now. It also turns the 4 page-only features
+(text density, line length, Flesch of the page, distractions) into a "page
+difficulty" guess when the page loads, before any reading.
+
+**Why logistic regression.** It is small enough to explain in a viva and to
+check by hand. It needs little data (we will have a few hundred answers, not
+thousands). It runs as one dot product, so it costs nothing every 5 s. Each
+weight is readable: a positive weight means that feature points towards
+"struggling".
+
+**The maths in plain words.**
+- score = bias + Σ weightᵢ × featureᵢ (each feature already scaled to 0–1).
+- probability = 1 / (1 + e^(−score)). This is the sigmoid: score 0 → 50 %,
+  +2 → 88 %, −2 → 12 %.
+- Training (`ml/train.py`, scikit-learn) picks the weights that make the
+  labelled answers most likely. This is maximum likelihood with a little L2
+  regularisation (C = 1), so no single weight grows huge on a small dataset.
+- `class_weight="balanced"` counts the rarer answer (usually "hard") more, so
+  the model cannot score well by always saying "fine".
+- Metrics come from 5-fold cross-validation: each answer is predicted by a
+  model that never saw it. The script prints accuracy next to the
+  "always guess the common answer" baseline, F1, ROC AUC and the confusion
+  matrix.
+
+**Starting weights (no pilot data yet).** `ml/weights.json` ships hand-set
+weights (`"source": "hand-set prior"`) until the pilot data is trained. The
+signs come from the reading literature. Re-reading (scroll-backs), slow
+reading per word, zooming, selecting text, long lines, dense text,
+distractions and leaving the tab point up; a higher Flesch score (easier
+text) points down. Hidden time has weight 0, because being away is not
+struggling. The bias −2 gives a calm reader on an easy page about 10–20 %.
+`train.py` refuses to replace them with fewer than 30 answers or fewer than
+8 of either kind, unless `--force`.
+
+**Safety.** `validateWeights` checks the file format, the feature version,
+that the feature names and weight counts match, and that every number is
+finite. A unit test also checks that `train.py`'s feature list matches the
+extension's. A bad training run therefore fails the tests, not silently in
+the browser.
+
+**Limits.**
+- Linear: it cannot learn "long lines only matter when the text is also
+  hard" (interactions), unless we add such a feature.
+- It is trained on a small pilot (the team and friends), so it reflects those
+  readers. Per-user learning happens in the bandit (M5), not here.
+- The hand-set weights are an educated guess, not evidence. The README's user
+  study is where accuracy is actually measured.
+- Page difficulty uses the same "hard" labels as struggle, so it predicts
+  "this page tends to be labelled hard", not an objective difficulty.
+
+### user-model.ts (+ rules.ts) — traits, learned preferences, current state
+
+**What it holds.**
+1. **Traits:** what the user said in the optional "What helps you read?"
+   step: reading takes extra effort / easily distracted / small or
+   low-contrast text is hard. Stored in `chrome.storage.local`, and can be
+   changed or cleared in onboarding or on the dashboard. The wording
+   describes needs, not diagnoses.
+2. **Learned preferences:** for each site category (news, docs, forum,
+   other) and each adaptation, how often it was *kept* and *undone*. M4
+   creates the structure; M5/M6 fill it from accept/undo.
+3. **Current state:** the smoothed struggle probability and a bucket
+   (`ok` / `maybe` / `struggling`) for this tab. It is kept in memory only,
+   because it describes a moment, not the person.
+
+**Cold-start rules (rules.ts), in plain words.** A new user has no history,
+so every adaptation would look equal. The rules give each one imagined past
+outcomes ("pseudo-counts"), starting from 1 kept and 1 undone, which is
+neutral (50 %). Each trait adds imagined "kept" outcomes:
+- reading effort → reading profile +3, ruler +2, reader view +1;
+- distraction → focus mode +3, reader view +2, ruler +1;
+- low vision → low-vision mode +4, reading profile +1.
+
+Site categories nudge everyone: on news pages focus mode and reader view get
++1 kept; on docs reader view gets +1 undone, and on forums +2 undone (reader
+view breaks threads).
+
+The preference score is kept ÷ (kept + undone): the mean of a Beta
+distribution. M5's Thompson sampling draws from the same Beta instead of
+taking its mean. These priors are small on purpose. Six real undos turn a
+low-vision user's 83 % for low-vision mode on docs into under 50 % (unit
+tested). So a wrong guess corrects itself quickly, and learning is per
+category.
+
+Users who stated a need get "struggling" at 60 % instead of 65 %, because
+missing a struggle costs them more than an unneeded suggestion. When AdaptLens
+picks a reading profile itself, "reading effort" maps to the
+dyslexia-friendly preset, low vision to "spacious", others to "comfortable".
+
+**Smoothing and hysteresis (current state).**
+- Raw predictions jump around, so the state is an exponential moving average:
+  new = old + 0.3 × (prediction − old). The first prediction is taken as is.
+  With a vector every 5 s, a real change shows fully after about 15–20 s, and
+  one odd vector moves the average by at most 30 % of its jump (unit tested:
+  one 0.95 among 0.1s does not flip the state).
+- Buckets: below 40 % `ok`, then `maybe`, and from the threshold (65 %, or
+  60 % with traits) `struggling`. Leaving `struggling` needs the average to
+  drop 15 points below the threshold (hysteresis), so the state, and later
+  the suggestions, do not flicker at the border.
+- With no reading text on screen, the state is left unchanged. A
+  single-page app navigation (address change) resets the page guesses.
+
+**Limits.**
+- Traits are self-reported and coarse (3 checkboxes). Many users will tick
+  none; then everything rests on learning.
+- Preferences are per category, not per site: a user who loves focus mode on
+  one news site but not another is averaged.
+- Prior sizes (1–4) and thresholds (0.4 / 0.65 / 0.15) are reasoned
+  choices, not fitted. The study can tune them.
+- The struggle state resets on every page load (by design: it is "now").
+
+### site-category.ts
+
+Well-known hostnames decide straight away (subdomains included,
+look-alikes not). Otherwise the address and page structure add points.
+- **docs:** `docs.` subdomains, `/docs/` paths, code blocks, big navigation,
+  anchored headings.
+- **news:** publish-date meta, `og:type=article`, bylines, NewsArticle schema,
+  `/2026/12/` paths.
+- **forum:** forum schema, many comment/reply elements, voting, `/t/` or
+  `/questions/` paths.
+
+The highest score wins if it reaches 2 points (ties: forum > docs > news,
+because those signals are more specific). Otherwise the page is "other".
+Reasons are shown in the feature panel. Only tags, attributes and the address
+are read, never page text. Limit: it is rule-based and will misfile some
+sites. The list of known hosts is short and can grow from the real-site
+checks in M7.
+
+## M5 — adaptation engine and initiative (2026-12-10)
+
+The loop on every tab, every 5 s: prediction (M4) → **bandit** picks an
+adaptation → **controller** decides wait / suggest / apply → the **suggestion
+chip** or **explanation toast** shows it → the user's reaction is saved in
+the user model → the bandit learns. Glue code: `src/content/engine.ts`.
+
+Owner decisions (2026-12-10):
+- **Scope.** The toast and chip were built now rather than left to M6.
+  AdaptLens's own changes (automatic or accepted) apply to **this tab only**.
+  What is learned (kept/undone counts, blocks, the options the user picks)
+  is saved and used on **every** tab.
+- **Pause on this site** leaves the site completely alone: no sensing, no
+  suggestions, and every adaptation removed there (popup ones too) until
+  resumed.
+
+### bandit.ts — contextual bandit with Thompson sampling
+
+**What it does.** When AdaptLens may act, it picks which adaptation to offer.
+
+**Why a bandit.** Each offer is an experiment with a yes/no outcome (kept or
+undone). Over time we want to offer what works for this user (exploit), and
+keep trying alternatives while we are unsure (explore). A multi-armed bandit
+is the standard tool for exactly that trade-off. It needs no training data,
+and it learns from a handful of outcomes.
+
+**The maths in plain words.**
+- For each adaptation in each context (site category × struggle bucket
+  "maybe"/"struggling"), the belief about its keep-rate is a
+  **Beta(kept, undone)** distribution: a curve over 0–1.
+  - Its mean is kept ÷ (kept + undone).
+  - It is wide when there are few outcomes and narrow when there are many.
+- The counts are the cold-start prior (rules.ts: 1 + trait boosts) plus the
+  learned outcomes.
+- **Thompson sampling:** draw one random value from each arm's curve, and
+  offer the arm with the highest draw. Good arms usually win. Little-known
+  arms sometimes draw high and get tried. Clearly bad arms almost never win.
+  Exploration fades by itself as evidence grows; there is no exploration rate
+  to tune.
+- Beta draws are made from two Gamma draws (X ÷ (X + Y)), using the
+  Marsaglia–Tsang method. The randomness can be seeded, so tests are
+  repeatable.
+- **Contextual:** separate counts per context, so focus mode can win on news
+  while the reading profile wins on docs, and behaviour can differ between
+  "maybe" and "struggling".
+- Arms already on, and arms blocked with "Don't do this again" for this kind
+  of site, are not offered.
+
+**Evidence it works (unit tests):**
+- A simulated user keeps the reading ruler 80 % of the time and everything
+  else 20 %. After 200 rounds, the ruler is picked in over 35 of the last 50
+  draws, while early rounds still tried at least 4 arms.
+- A low-vision user is offered high-contrast mode most often from the start.
+
+**Limits.**
+- Outcomes are noisy: "kept" means "not undone within 60 s", which may just be
+  a user who did not notice.
+- Contexts are coarse (4 categories × 2 buckets).
+- Each tab reads and writes the model separately, so two tabs saving at the
+  same moment can lose one count. Learning tolerates that.
+- Counts never decay, so a change in taste is learned slowly. Reset is on the
+  dashboard (M6).
+
+### controller.ts — mixed-initiative controller
+
+**What it does.** It decides whether to wait, suggest (the user decides), or
+apply by itself (with an explanation and Undo).
+
+**The maths in plain words.**
+- **benefit** = P(struggling) × P(kept). P(kept) is the chosen arm's average
+  keep-rate, so a likely-unwanted change is not worth an interruption even if
+  the reader struggles.
+- P(struggling) is the stronger of two estimates:
+  - the smoothed struggle probability from reading behaviour (when the bucket
+    is not "ok");
+  - during the page's first minute, the page-difficulty guess, if it is at
+    least 0.75.
+- **interruption cost** (0–1):
+  - +0.5 while a video or audio plays;
+  - +0.2 in the page's first 30 s;
+  - +0.2 if AdaptLens acted in the last 10 minutes.
+- **Suggest** if benefit ≥ 0.35 + 0.4 × cost. **Apply** if
+  benefit ≥ 0.55 + 0.4 × cost, *and* the user chose "Make changes for me",
+  *and* the reader is "struggling" by their own behaviour (never on the page's
+  look alone), *and* the adaptation is not reader view (it replaces how the
+  text is shown, so it is only ever suggested).
+- **Hard rules, checked first:**
+  - paused site;
+  - automation level "Only when I ask";
+  - the user is typing;
+  - AdaptLens UI already showing (chip, toast, labelling question, reader
+    view);
+  - more than 3 actions on this page;
+  - cooldown of 2 min after an action, or 5 min after a "no";
+  - the first 10 s on a page;
+  - nothing left to offer.
+- **Every decision carries a reason.** The feature panel shows the latest one,
+  e.g. "wait: cooling down (55 s left)" or
+  "suggest focus-mode: benefit 0.47, cost 0.20 ≥ suggest bar 0.43".
+
+**Why this design.** The README asks for "confidence × interruption-cost
+thresholds + the user's automation cap". This is the simplest version of that
+idea from mixed-initiative interface research (Horvitz, 1999): act only when
+the expected value of acting beats the cost of interrupting, and let the
+user's stated preference cap the initiative. A new user with no stated needs
+gets **suggestions** (benefit ≈ 0.9 × 0.5 = 0.45 < 0.55), not automatic
+changes. AdaptLens only becomes automatic for adaptations it has learned the
+user keeps.
+
+**Bug found while testing (fixed).** On the dense sample, the page's look
+(0.94) was stronger than the reading evidence (0.86). The decision was then
+labelled "based on the page" and only suggested, even though the reader
+really was struggling. Now any reading evidence makes it a reading-based
+decision, and the stronger estimate is still used. There is a unit test for
+this.
+
+**Limits.**
+- The thresholds (0.35 / 0.55 / 0.4) and cooldowns are reasoned, not fitted;
+  the user study should tune them.
+- The cost model is crude: it does not know if the user is skimming or
+  studying.
+
+### Learning from reactions (engine.ts)
+
+| User reaction | Learned as |
+|---|---|
+| Accepts a suggestion, or keeps an automatic change, and it is still on 60 s later | kept |
+| Undo in the toast, or switched off (e.g. in the popup) within 60 s | undone |
+| "Not now" or Escape on a suggestion | undone (and a 5 min cooldown) |
+| "Don't suggest/do this on <kind of> sites" | undone + blocked for that site category |
+| Suggestion ignored until it hides | nothing (silence is not a "no") |
+
+Options the user chooses in the popup (e.g. their reading-profile preset,
+contrast theme) are remembered in the user model. AdaptLens uses them
+whenever it applies that adaptation itself, on any tab. Remembered focus
+sessions are never restarted automatically.
+
+### Chip and toast (accessibility)
+
+- Shadow roots, so no page CSS gets in and nothing leaks out. Text is set
+  with `textContent` only.
+- **They never take focus**, which would interrupt reading or typing. They are
+  announced through a polite live region. Keyboard users reach them with Tab
+  from the end of the page or with **Alt+Shift+A**. Escape closes them.
+- They auto-hide (chip 30 s, toast 15 s), but never while hovered or focused
+  (WCAG 2.2.1, timing adjustable). Undo stays available in the popup
+  afterwards.
+- Each says **why** in plain words: the top two features that pushed the
+  struggle prediction up (weight × value from the classifier itself), e.g.
+  "because you scrolled back to re-read several times and the lines are very
+  long".
+
+## M6 — interface and dashboard (2026-12-10)
+
+Owner decisions: "Delete everything" also removes consent (closest to a clean
+uninstall); the activity log keeps hostnames only.
+
+- **Activity log** (`storage.activity`, newest 200): suggested / applied /
+  accepted / dismissed / undone / kept / blocked, with the plain-language
+  reason. It makes the system *scrutable*: the user can see what it did and
+  why, not only the current state. Capped so storage stays small; hostname
+  only, so it is not a browsing history.
+- **Dashboard** shows the bandit's actual numbers: learned kept/undone counts
+  per context and "chance you keep it" = preferenceScore (the Beta mean,
+  including the starting guess), so what the user sees is exactly what drives
+  decisions. Blocks, remembered choices and paused sites can be undone one
+  by one.
+- **Reset** forgets learned counts, blocks, remembered options and the log, but
+  keeps stated needs and settings: those are the user's own answers, edited on
+  their own form. **Delete everything** clears `chrome.storage.local`; every
+  tab sees consent disappear and undoes its changes (same path as pause).
+  Destructive buttons need a second, explicit confirm; Cancel gets focus.
+- **Export** is one JSON file of every storage key (defaults filled in), made
+  with a download link, so no `downloads` permission is needed.
+- **Badge**: number of adaptations on the tab; blue = the user's own, purple =
+  at least one AdaptLens applied on this tab, grey "II" = paused. Colour is
+  never the only signal: the tooltip (the toolbar button's accessible name)
+  says the same in words. Logic is a pure function (`shared/badge.ts`).
+- **Popup** shows the last AdaptLens change on this tab with its reason and
+  Undo. Undo from the popup is learned immediately as "undone" (not only when
+  the 60 s keep timer ends).
+- **Onboarding** is 4 short steps (consent with permission explanations →
+  optional needs → automation level → where things are). Focus moves to each
+  step's heading so screen-reader and keyboard users are not left on a
+  removed button.
+
+**Limits.** The log and counts are per device (no sync until M13). Export is
+not re-importable yet. The dashboard does not show the classifier weights
+(they are the same for everyone until a personal model is trained).

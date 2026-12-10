@@ -43,6 +43,74 @@ export interface StorageShape {
   adaptations: Partial<InterventionOptions>;
   /** Answers collected in labelling mode, with the features at that moment. */
   labels: LabelledSample[];
+  /** What AdaptLens knows about the user: stated traits and learned preferences (M4). */
+  userModel: StoredUserModel;
+  /** What AdaptLens did and why, newest last (M6). Hostnames only, never full addresses. */
+  activity: ActivityEvent[];
+}
+
+// ---------------------------------------------------------------------------
+// Activity log (M6): shown on the dashboard as "What AdaptLens did and why".
+
+export type ActivityKind =
+  | 'suggested' // offered with the suggestion card
+  | 'applied' // switched on by itself (automatic level)
+  | 'accepted' // the user clicked "Turn on" on a suggestion
+  | 'dismissed' // "Not now" / Escape
+  | 'undone' // Undo, or switched off within a minute
+  | 'kept' // still on a minute later
+  | 'blocked'; // "Don't do this again"
+
+export interface ActivityEvent {
+  /** ISO date-time. */
+  at: string;
+  /** Hostname only, e.g. "en.wikipedia.org". */
+  site: string;
+  kind: ActivityKind;
+  id: InterventionId;
+  /** Plain-language reason, e.g. "you scrolled back to re-read several times". Empty when not applicable. */
+  reason: string;
+}
+
+// ---------------------------------------------------------------------------
+// User model (M4). See src/intelligence/user-model.ts.
+
+/**
+ * Reading needs the user may state in onboarding (all optional). Kept vague on
+ * purpose: they describe what helps, not a diagnosis.
+ */
+export type Trait = 'reading-difficulty' | 'attention' | 'low-vision';
+export const TRAITS: readonly Trait[] = ['reading-difficulty', 'attention', 'low-vision'];
+
+/** Kind of site, used as context for learned preferences (M5 bandit). */
+export type SiteCategory = 'news' | 'docs' | 'forum' | 'other';
+export const SITE_CATEGORIES: readonly SiteCategory[] = ['news', 'docs', 'forum', 'other'];
+
+/** How often an adaptation was kept or undone in one context (learned, M5). */
+export interface PreferenceCounts {
+  kept: number;
+  undone: number;
+}
+
+/** Struggle levels at which AdaptLens may act (it never acts when the reader is fine). */
+export type ActingBucket = 'maybe' | 'struggling';
+
+/** Where an outcome was learned: kind of site and how much the reader was struggling. */
+export type ContextKey = `${SiteCategory}/${ActingBucket}`;
+
+export interface StoredUserModel {
+  version: 2;
+  traits: Trait[];
+  /** Learned counts only; the cold-start prior from the traits is added when read. */
+  preferences: Partial<Record<ContextKey, Partial<Record<InterventionId, PreferenceCounts>>>>;
+  /** "Don't do this again": adaptations AdaptLens must never offer on this kind of site. */
+  blocked: Partial<Record<SiteCategory, InterventionId[]>>;
+  /**
+   * Options the user last chose for each adaptation (e.g. their preferred
+   * reading profile). Learned on any tab and used whenever AdaptLens applies
+   * that adaptation itself, on every tab.
+   */
+  options: Partial<InterventionOptions>;
 }
 
 /**
@@ -122,6 +190,14 @@ export interface InterventionOptions {
 export interface InterventionState {
   active: InterventionId[];
   options: Partial<InterventionOptions>;
+  /** Of the active ones, those AdaptLens applied on this tab only (M5), not saved for all tabs. */
+  local: InterventionId[];
+  /** The page's hostname (for "Pause on this site"). */
+  hostname: string;
+  /** True when the user paused AdaptLens on this site. */
+  paused: boolean;
+  /** The last change AdaptLens made on this tab and why, while it is still on (M6). */
+  lastChange?: { id: InterventionId; text: string } | null;
 }
 
 export type ApplyResult = { ok: true } | { ok: false; reason: string };

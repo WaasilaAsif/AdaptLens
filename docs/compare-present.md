@@ -1,0 +1,235 @@
+# Presenting AdaptLens: without vs with
+
+How to show what AdaptLens does by putting the **same page** side by side:
+once in plain Chrome and once with AdaptLens. Each scene says what to load,
+what the audience sees without the extension, what they see with it, and what
+to say. A timed demo script and a list of screenshots are at the end.
+
+Rule of thumb for the whole presentation: **show the page first, then the
+change, then the reason.** AdaptLens is not "a dark mode" or "a font switcher".
+What makes it different is that it notices when reading gets hard, offers or
+makes the right change for *this* person, says why, and learns from Undo.
+
+---
+
+## 1. Set up two browsers side by side (15 min before)
+
+| | Left window: **Without** | Right window: **With AdaptLens** |
+|---|---|---|
+| Chrome profile | A profile with **no extensions** (e.g. "Plain") | The test profile with AdaptLens loaded (release build: `npm run build`) |
+| Window | Left half of the screen (Win + ←) | Right half (Win + →) |
+| Zoom | 100 % | 100 % |
+
+In the **With** window:
+1. Onboarding done; **no reading needs ticked** (so the audience sees the
+   default behaviour). Dashboard → **Reset what AdaptLens learned** so earlier
+   testing doesn't show.
+2. Popup → **Suggest changes**.
+3. Popup → Research tools → **Show the feature panel on pages** on for scenes
+   1 and 7 (it makes the "intelligence" visible). Turn it off for the other
+   scenes so it doesn't clutter the screenshots.
+4. Labelling mode **off**.
+5. Start the sample server: `npm run samples` (keep the terminal minimised).
+6. Pin the AdaptLens icon so the badge is visible.
+
+Check the projector: the purple/blue badge and the toast must be readable
+from the back of the room. If not, zoom both windows to 125 %.
+
+---
+
+## 2. Scenes
+
+Each scene: load the same address in both windows, describe the left, then
+act in the right.
+
+### Scene 1 — A hard article: AdaptLens notices and suggests (the core idea)
+
+**Load:** http://localhost:5500/dense-article.html in both windows. In the
+right window click once in the text, then wait.
+
+| Without | With AdaptLens |
+|---|---|
+| A wall of text: lines run the full width of the window, long sentences, no help. Nothing happens however long you struggle. | Within ~10–20 s a small card appears at the bottom: "Try …? It gives … · Why: This page looks hard to read", with **Turn on / Not now / Don't suggest this**. The feature panel shows *Page difficulty* over 60 % and the *Decision* row explains the choice. |
+| — | Click **Turn on**: the page changes (for example easier-to-read text: a clearer font, more spacing, shorter lines). A toast says what changed and offers **Undo**. The toolbar badge turns **purple** with "1". |
+
+**Say:** "AdaptLens measured the page as it loaded: line length, readability,
+clutter. It decided this page looks hard and *offered* help. It didn't take
+over, and it didn't steal the keyboard focus. Nothing left the computer."
+
+### Scene 2 — Undo is learned
+
+**Continue in the right window** from scene 1.
+
+| Without | With AdaptLens |
+|---|---|
+| (no equivalent) | Click **Undo** on the toast: the page goes back exactly. Open the dashboard → "What AdaptLens did and why": "Suggested … because this page looks hard to read", "You turned on …", "You undid …". "What AdaptLens has learned" now shows 1 undone for that adaptation on "sites like this". |
+
+**Say:** "Every Undo is a lesson. The next time, on this kind of site, that
+adaptation is less likely to be offered. The user can see, and reset,
+everything it learned."
+
+### Scene 3 — A cluttered page: focus mode
+
+**Load:** http://localhost:5500/cluttered.html in both. (Real-site
+alternative: a news article with ads and sidebars.)
+
+| Without | With AdaptLens (popup → Focus mode On) |
+|---|---|
+| Two sidebars, yellow adverts, a video player, a "Wait!" promo box in the corner, a header that follows you down the page. | Sidebars, adverts and the promo disappear; any playing video is paused; the header scrolls away. The article is untouched. |
+| — | Optional: Timed session → 15 minutes: a countdown pill appears. Open another tab: same countdown. |
+
+**Say:** "Focus mode only hides things; it never deletes or rewrites the
+page's text. Switching it off restores the page exactly. We check this
+automatically on every build."
+
+### Scene 4 — Losing your place: the reading ruler
+
+**Load:** https://en.wikipedia.org/wiki/Dyslexia in both.
+
+| Without | With AdaptLens (popup → Reading ruler On) |
+|---|---|
+| Long paragraphs; easy to skip or repeat a line. | The page is dimmed except a band about 1.5 lines tall that follows the mouse, the keyboard focus or the text cursor. Links still work through it. |
+
+**Say:** "This is for people who lose their place while reading. It also
+follows the keyboard, so it works without a mouse."
+
+### Scene 5 — Dyslexia-friendly text
+
+**Load:** https://en.wikipedia.org/wiki/Dyslexia (or the dense article) in both.
+
+| Without | With AdaptLens (popup → Reading profile On → preset Dyslexia-friendly) |
+|---|---|
+| The site's font and spacing. | OpenDyslexic font, line spacing 2, wider letter and word spacing, shorter lines, cream background with dark grey text. |
+| — | Switch the preset to **Comfortable**: Atkinson Hyperlegible, moderate spacing. Show the popup's font and spacing menus. |
+
+**Say:** "Fonts are bundled inside the extension, so no font is downloaded
+from the internet. The preset you pick is remembered; when AdaptLens later
+applies a reading profile by itself, it uses *your* choice."
+
+### Scene 6 — Low vision
+
+**Load:** https://developer.mozilla.org/en-US/docs/Web/HTML/Element/p in both.
+
+| Without | With AdaptLens (popup → Low-vision mode On) |
+|---|---|
+| Small grey text on white, thin focus outlines. | White on black (or yellow on black), 150 % magnification with the text re-wrapping, underlined links, a thick focus outline when tabbing. Code blocks stay monospace. |
+
+**Say:** "Images keep their colours, and pressing Tab shows a focus outline
+you can actually see."
+
+### Scene 7 — It acts by itself only once it has learned (automatic mode)
+
+Doing this live needs a learned history. Before the presentation, paste the
+phase 9 snippet from `docs/testing.md` (with `const fav = 'reading-ruler';`)
+into the service worker console, and set the popup to **Make changes for me**.
+Feature panel **on**, window narrow (half screen).
+
+**Load:** http://localhost:5500/dense-article.html in both.
+
+| Without | With AdaptLens |
+|---|---|
+| Struggle: press End, Home, End, Home… (scrolling back to re-read). Nothing happens. | The panel's *Struggling now* climbs over a few updates to **struggling**. AdaptLens switches the reading ruler on **by itself**. The toast says "AdaptLens turned on the reading ruler on this tab because you scrolled back to re-read several times and …". Undo is right there. |
+
+**Say:** "The level of initiative is the user's choice: *Only when I ask*,
+*Suggest changes*, or *Make changes for me*. Even on the highest level it
+only acts by itself when two things are true: the reader's own behaviour
+shows they are struggling, and it has learned that this person keeps this
+change. Reader view is never applied automatically, only suggested."
+
+**Fallback:** if nothing happens within 60 s, read the Decision row aloud.
+It always says why AdaptLens is waiting (e.g. "cooling down", "you are
+typing"). Then reload the tab and try again.
+
+### Scene 8 — Reader view
+
+**Load:** a BBC News article in both.
+
+| Without | With AdaptLens (popup → Reader view On) |
+|---|---|
+| Article split by adverts, related links and banners. | A full-screen, cream reader dialog with only the title and text in a large font. Esc closes it and returns you to where you were. |
+
+### Scene 9 — Respecting the user: pause and privacy
+
+**In the right window**:
+
+| Without | With AdaptLens |
+|---|---|
+| (no equivalent) | Popup → **Pause on [site]**: every change disappears on that site, the badge shows a grey **II**, and AdaptLens stops measuring there. Other sites are unaffected. |
+| — | F12 → Network while using AdaptLens: no requests from the extension. |
+| — | Dashboard → **Export all my data**: one JSON file with everything AdaptLens keeps (settings, learned counts, activity with site names only). **Delete everything** wipes it and every tab returns to normal at once. |
+
+**Say:** "All learning happens on the device. There is no account, no
+server and no analytics."
+
+---
+
+## 3. Comparison table (one slide)
+
+| | Plain Chrome | Chrome's own tools (zoom, Reading mode) | A "static settings" extension (fixed font/contrast) | **AdaptLens** |
+|---|---|---|---|---|
+| Changes the page for readability | No | Partly: zoom, a separate reading panel | Yes, always the same change | Yes: profile, focus, ruler, low vision, reader view |
+| Notices when reading gets hard | No | No | No | **Yes**: scrolling back, dwell time, zoom, selections, page difficulty |
+| Chooses which change helps *this* person | — | — | No: the user must know what they need | **Yes**: learns from what you keep and undo, per kind of site |
+| Explains why | — | — | — | **Yes**, in plain words, every time |
+| User controls how much it does by itself | — | — | — | **Yes**: three levels, pause per site |
+| Undo is exact | — | — | Varies | **Yes**, checked automatically on every build |
+| Data leaves the device | — | — | Varies | **Never** (no network requests) |
+
+Use the wording above carefully: we have not measured reading speed or
+comprehension yet. That is the user study (no extension vs static settings vs
+AdaptLens; reading time, comprehension, NASA-TLX, SUS). Present the table as
+*capabilities*, not as measured results.
+
+---
+
+## 4. A 7-minute demo script
+
+| Time | Scene | What happens on screen |
+|---|---|---|
+| 0:00–0:45 | Problem | Left window: the dense article and the cluttered page. "Reading here is hard work, and the right help differs from person to person." |
+| 0:45–2:00 | Scene 1 | Right window: AdaptLens suggests, says why, and applies on Turn on. Purple badge. |
+| 2:00–2:40 | Scene 2 | Undo; the dashboard shows what was learned. |
+| 2:40–3:40 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia. |
+| 3:40–5:00 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
+| 5:00–5:40 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
+| 5:40–6:30 | Scene 9 | Pause (grey II), Network tab empty, export file. |
+| 6:30–7:00 | Close | Comparison table; what's next (M8–M13: annotations, audit dashboard, on-device AI). |
+
+Rehearse scene 7 twice beforehand: it depends on scrolling back clearly
+(End/Home in a narrow window works reliably).
+
+---
+
+## 5. Screenshots to capture (before / after pairs)
+
+Take each pair at the same window size and scroll position. Save them in
+`docs/screenshots/` (create the folder) with these names:
+
+| File names | Page | "After" state |
+|---|---|---|
+| `01-dense-before.png`, `01-dense-suggestion.png`, `01-dense-after.png` | Dense article | Suggestion card visible; then after Turn on with the toast |
+| `02-cluttered-before.png`, `02-cluttered-focus.png` | Cluttered page | Focus mode on |
+| `03-wiki-before.png`, `03-wiki-ruler.png` | Wikipedia "Dyslexia" | Reading ruler on |
+| `04-wiki-dyslexia-profile.png` | Wikipedia "Dyslexia" | Dyslexia-friendly preset |
+| `05-mdn-before.png`, `05-mdn-lowvision.png` | MDN `<p>` page | Low-vision mode, Tab focus on a link |
+| `06-bbc-before.png`, `06-bbc-reader.png` | BBC article | Reader view open |
+| `07-auto-toast.png` | Dense article (narrow) | Automatic change toast + feature panel showing "struggling" |
+| `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal; then with "Last change by AdaptLens" |
+| `09-badges.png` | Toolbar | Blue "1", purple "1", grey "II" (three crops) |
+| `10-dashboard-learned.png`, `10-dashboard-activity.png` | Dashboard | Learned table; activity log |
+| `11-onboarding-permissions.png` | Onboarding step 1 | Permission explanations |
+
+Windows: Win + Shift + S for a region. For a full page, F12 → Ctrl+Shift+P →
+"Capture full size screenshot".
+
+---
+
+## 6. If something goes wrong live
+
+| Problem | Quick fix |
+|---|---|
+| No suggestion appears | Read the panel's Decision row aloud, then reload the tab (resets cooldowns and the 3-per-page limit). If it says "below suggest bar", reset what AdaptLens learned on the dashboard. |
+| Sample pages don't load | The `npm run samples` terminal was closed: start it again. |
+| Popup says "isn't running on this page" | Click **Reload tab**. |
+| A real site looks different from rehearsal | Real sites change daily. Switch to the matching sample page. |
+| Automatic mode doesn't fire | Check the popup says **Make changes for me** and the window is narrow, then do End/Home more firmly. Or show scene 1 (suggestion) instead and explain. |

@@ -128,3 +128,19 @@ export async function openPopupFor(handle: ExtensionHandle, page: Page): Promise
   await popup.getByTestId('toggle-reading-profile').and(popup.locator(':enabled')).waitFor();
   return popup;
 }
+
+/** Merges a patch into the stored settings (from the service worker). */
+export async function patchSettings(handle: ExtensionHandle, patch: Record<string, unknown>): Promise<void> {
+  await handle.worker.evaluate(async (patch) => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(settings as object), ...patch } });
+  }, patch);
+}
+
+/**
+ * Tests that are not about the adaptation engine switch it to "manual", so a
+ * suggestion or automatic change cannot appear in the middle of them.
+ */
+export async function engineOff(handle: ExtensionHandle): Promise<void> {
+  await patchSettings(handle, { automationLevel: 'manual' });
+}
