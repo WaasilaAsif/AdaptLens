@@ -8,7 +8,9 @@ import { INTERVENTION_IDS, type InterventionId, type InterventionState } from '.
 export type Message =
   | { type: 'PING' }
   | { type: 'CONTENT_READY'; url: string }
-  | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean };
+  | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean }
+  /** Low-vision magnification for the sender's tab; null gives zoom back to the user. */
+  | { type: 'SET_PAGE_ZOOM'; percent: number | null };
 
 export type MessageType = Message['type'];
 
@@ -16,9 +18,10 @@ export interface ResponseFor {
   PING: { ok: true; from: 'service-worker' };
   CONTENT_READY: { ok: true };
   SET_BADGE: { ok: true };
+  SET_PAGE_ZOOM: { ok: boolean };
 }
 
-const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE'];
+const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE', 'SET_PAGE_ZOOM'];
 
 /**
  * Runtime check before trusting a message. chrome.runtime messages are typed `any`,
@@ -41,6 +44,11 @@ export function isMessage(value: unknown): value is Message {
         typeof candidate.byAdaptLens === 'number' &&
         candidate.byAdaptLens >= 0 &&
         typeof candidate.paused === 'boolean'
+      );
+    case 'SET_PAGE_ZOOM':
+      return (
+        candidate.percent === null ||
+        (typeof candidate.percent === 'number' && candidate.percent >= 100 && candidate.percent <= 300)
       );
     default:
       return false;

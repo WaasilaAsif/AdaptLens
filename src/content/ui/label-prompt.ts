@@ -3,6 +3,7 @@
 // "Is this section hard to read?". A Yes/No answer is stored with the feature
 // vector of that moment, giving the labelled pilot data the classifier (M4) is
 // trained on. Nothing leaves the device; the dashboard exports it as JSON.
+import { reportError } from '../guard';
 import { FEATURE_VERSION } from '../../shared/feature-schema';
 import { addLabel } from '../../shared/storage';
 import type { InterventionId, LabelledSample } from '../../shared/types';
@@ -118,7 +119,7 @@ function close(): void {
 function answer(vector: FeatureVector, label: 0 | 1): void {
   close();
   addLabel(makeSample(vector, label, location.hostname, activeIds())).catch((error: unknown) =>
-    console.error('AdaptLens: could not save the answer', error),
+    reportError('could not save the answer', error),
   );
 }
 

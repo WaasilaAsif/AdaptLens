@@ -1,0 +1,8 @@
+Plain text sample for AdaptLens
+
+Chrome shows .txt files as a simple HTML page with the text in one block, so
+AdaptLens may adapt them like any page: reading profile, ruler, low vision.
+
+This paragraph is long on purpose so that the reading measurements have some
+text to work with. Reading plain text in a browser often means long lines in a
+small monospace font, which is exactly where spacing and a reading ruler help.

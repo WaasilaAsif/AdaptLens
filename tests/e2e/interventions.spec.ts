@@ -57,7 +57,9 @@ const VISIBLE_EFFECT: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.locator('adaptlens-ui[data-adaptlens-host="reading-ruler"]')).toHaveCount(1);
   },
   'low-vision': async (page) => {
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).zoom)).toBe('1.5');
+    // Real browser zoom for this tab (page-zoom.ts), not CSS zoom.
+    await expect.poll(() => page.evaluate(() => Math.round(window.devicePixelRatio * 100) / 100)).toBe(1.5);
+    await expect(page.locator('html')).toHaveAttribute('data-adaptlens-lowvision', '');
   },
   'reader-view': async (page) => {
     await expect(readerDialog(page)).toBeVisible();

@@ -140,3 +140,25 @@
 
 **Known issues**
 - Export cannot be imported back yet. No per-site breakdown in the dashboard (contexts are per kind of site).
+
+## M7 — Tests and hardening (2026-12-11)
+
+**Done**
+- Real-site breakage check (`npm run check:sites`, `tests/sites/`): 13 real sites × 5 adaptations;
+  applies, article text kept, no new sideways scrolling, clean undo, no errors, timings → `docs/breakage-report.md`.
+- Found and fixed with it: low-vision magnification used CSS zoom, which added sideways scrolling on GOV.UK, NHS,
+  MDN, GitHub and the Guardian. Now real per-tab browser zoom (`chrome.tabs.setZoom`, no new permission), the
+  user's own zoom restored on Off, AdaptLens's zoom not counted as a struggle signal, CSS zoom only as fallback.
+- Hardening: everything read from storage is sanitised (a NaN count could freeze a tab in the sampler);
+  own-property checks for option enums; HTML-only guard (SVG/XML left alone); pages restored and scripts stopped
+  quietly when AdaptLens is reloaded/updated; per-tab zoom released after a reload; repeated measurement failures
+  stop measuring after 3; page analysis backs off on huge pages.
+- Tests: unit 181 (21 new: hardening, background zoom); E2E 39 (5 new in hardening.spec.ts); real-site check 13 sites.
+- Docs: architecture.md rewritten for the whole system (loop, contexts, messages, storage, scenarios, robustness,
+  file map, testing layers); decisions.md viva quick reference + M7; testing.md phase 14 (hardening) and 15.
+
+**Known issues**
+- Stack Overflow shows a bot check to the automated browser, so the real-site check cannot test it (manual only).
+- In Playwright's browser an extension does not come back after `chrome.runtime.reload()`, so zoom release after a
+  reload is unit-tested and checked by hand (testing.md 14.3), not end to end.
+- Iframes are not adapted (top frame only).

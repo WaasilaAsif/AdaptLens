@@ -23,6 +23,7 @@ import {
 } from './interventions/registry';
 import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing, stopSensing } from './sensing/features';
 import { reportBadge } from './ui/badge';
+import { extensionAlive, failSafe, isAdaptableDocument, reportError } from './guard';
 import { lastEngineChange, noteSwitchedOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
@@ -69,9 +70,7 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
  */
 function onEndedHere(endedId?: InterventionId): void {
   if (endedId !== undefined && !isPerTab(endedId) && !paused) {
-    setAdaptation(endedId, null).catch((error: unknown) =>
-      console.error('AdaptLens: could not save that an adaptation ended', error),
-    );
+    setAdaptation(endedId, null).catch((error: unknown) => reportError('could not save that an adaptation ended', error));
   }
   afterInterventionsChanged();
 }
@@ -176,11 +175,24 @@ async function start(): Promise<void> {
     syncWithSaved(saved);
     afterInterventionsChanged();
   });
-  onFeatureVector((vector) => {
-    const prediction = onVector(vector);
-    if (prediction) onEnginePrediction(prediction, vector);
-    updateDebugPanel(vector, prediction, lastEngineDecision());
-  });
+  onFeatureVector(
+    failSafe(
+      'reading measurement',
+      (vector) => {
+        // Checked every 5 s: an updated or removed AdaptLens leaves this script orphaned.
+        if (!extensionAlive()) return shutDownOrphaned();
+        const prediction = onVector(vector);
+        if (prediction) onEnginePrediction(prediction, vector);
+        updateDebugPanel(vector, prediction, lastEngineDecision());
+      },
+      (error) => {
+        // Adaptations keep working; only measuring and suggesting stop on this page.
+        reportError('stopped measuring on this page after repeated errors', error);
+        stopEngine();
+        stopSensing();
+      },
+    ),
+  );
 
   const settings = await getSettings();
   onSettings(settings);
@@ -189,7 +201,25 @@ async function start(): Promise<void> {
   console.info(paused ? 'AdaptLens paused on this site' : 'AdaptLens active');
 }
 
+/**
+ * AdaptLens was updated, reloaded or removed while this page was open. This
+ * copy can no longer reach storage or the toolbar, so it restores the page and
+ * stops. Reloading the page starts the new version.
+ */
+function shutDownOrphaned(): void {
+  running = false;
+  stopEngine();
+  stopSensing();
+  stopLabelling();
+  hideDebugPanel();
+  undoAll();
+  stopObserver();
+  console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');
+}
+
 async function main(): Promise<void> {
+  // SVG and XML files have no text to adapt (and no <body>).
+  if (!isAdaptableDocument(document)) return;
   const settings = await getSettings();
   if (settings.consented) {
     await start();
@@ -206,4 +236,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((error: unknown) => console.error('AdaptLens: content script failed to start', error));
+main().catch((error: unknown) => reportError('content script failed to start', error));

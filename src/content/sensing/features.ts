@@ -14,11 +14,28 @@ import {
   visibleParagraphElements,
   type InteractionSummary,
 } from './interaction';
+import { IS_DEV_BUILD } from '../../shared/env';
 import { analysePage, analyseSection, type PageAnalysis } from './page-analysis';
 
 export const VECTOR_INTERVAL_MS = 5000;
 /** Page analysis is slower (it measures layout), so it is refreshed less often. */
 const PAGE_ANALYSIS_EVERY_MS = 30_000;
+
+/**
+ * Page analysis walks the whole DOM, which is slow on huge pages. Its share of
+ * time is kept under ~0.2 %: a pass that took t ms waits at least 500 × t
+ * before the next one (e.g. 200 ms → every 100 s), up to 5 minutes.
+ * An adaptation still forces a fresh measurement (invalidatePageAnalysis).
+ */
+export const ANALYSIS_COST_FACTOR = 500;
+export const MAX_ANALYSIS_EVERY_MS = 300_000;
+
+/** How long to wait before re-analysing, given how long the last pass took. */
+export function analysisInterval(lastPassMs: number): number {
+  return Math.min(MAX_ANALYSIS_EVERY_MS, Math.max(PAGE_ANALYSIS_EVERY_MS, lastPassMs * ANALYSIS_COST_FACTOR));
+}
+
+let analysisEveryMs = PAGE_ANALYSIS_EVERY_MS;
 /**
  * Used when a page has too little English text for a Flesch score: 60 is
  * "plain English", so an unknown score neither suggests nor rules out struggle.
@@ -65,9 +82,14 @@ const vectorListeners = new Set<(vector: FeatureVector) => void>();
 export function computeVectorNow(): FeatureVector {
   const now = Date.now();
   observeNewParagraphs();
-  if (page === null || now - pageAnalysedAt >= PAGE_ANALYSIS_EVERY_MS) {
+  if (page === null || now - pageAnalysedAt >= analysisEveryMs) {
+    const startedAt = performance.now();
     page = analysePage(document);
+    const took = performance.now() - startedAt;
+    analysisEveryMs = analysisInterval(took);
     pageAnalysedAt = now;
+    // Read by the real-site check (npm run check:sites) in development builds only.
+    if (IS_DEV_BUILD) console.debug(`AdaptLens timing: page analysis ${took.toFixed(1)} ms`);
   }
   const onScreen = visibleParagraphElements();
   const visibleWords = onScreen.reduce(

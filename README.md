@@ -69,6 +69,7 @@ adaptlens/
 │   │   └── site-category.ts     # news / docs / forum / other heuristic
 │   ├── features/
 │   │   ├── annotations/         # M8: highlights, notes, flag-an-element
+│   │   ├── read-aloud/          # M8.5: read selected text aloud (on-device voices)
 │   │   ├── audit/               # M9: axe-core runner + scoring
 │   │   ├── ai/                  # M10: simplification, alt text
 │   │   ├── captions/            # M11
@@ -130,6 +131,7 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | **M6 Interface** | Baseline | Explanation toast with Undo / "Don't do this again", suggestion chip, status badge, popup, onboarding with permission explanations, dashboard model controls (view, reset, export, delete) |
 | **M7 Tests + hardening** | Baseline | Unit + E2E tests, real-site breakage check, architecture and decisions docs |
 | **M8 Annotations** | Planned | Highlights and notes saved per page, flag-an-element tool for accessibility issues |
+| **M8.5 Read aloud** | Planned | Select text → "Read aloud" button; on-device voices only, with speed, voice and pause/stop; each sentence is highlighted while it is read; also works in reader view and from the keyboard |
 | **M9 Audit dashboard** | Planned | axe-core WCAG audit per site, accessibility score, flagged issues grouped per site, exportable report |
 | **M10 On-device AI** | Planned | Text simplification shown beside the original, generated alt text for unlabelled images (marked auto-generated) |
 | **M11 Captions** | Stretch | Live captions for uncaptioned video |
@@ -157,6 +159,7 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | Milestone | Owner | Target |
 |---|---|---|
 | M8 Annotations | Farida | Week 2 |
+| M8.5 Read aloud | Either | Week 2 |
 | M9 Audit dashboard | Farida | Week 2 |
 | M10 On-device AI | Waasila | Week 3 |
 | M11 Captions | Either | If time |

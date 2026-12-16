@@ -257,7 +257,7 @@ function normalise(options: FocusOptions): FocusOptions {
   return {
     hideStickyHeaders: options.hideStickyHeaders,
     sessionMinutes: Math.round(clamp(options.sessionMinutes, 0, 180)),
-    sessionEndsAt: Math.max(0, options.sessionEndsAt),
+    sessionEndsAt: Number.isFinite(options.sessionEndsAt) ? Math.max(0, options.sessionEndsAt) : 0,
   };
 }
 

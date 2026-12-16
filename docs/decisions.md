@@ -1,8 +1,35 @@
 # Decisions
 
-Why each technique was chosen. Sections for `user-model.ts`, `classifier.ts`,
-`bandit.ts` and `controller.ts` are added in M4–M5: what it does, why this
-technique, the maths in plain words, and its limits.
+Why each technique was chosen, milestone by milestone. The four intelligence
+modules (`classifier.ts`, `user-model.ts`, `bandit.ts`, `controller.ts`) each
+have a section with what it does, why this technique, the maths in plain
+words, and its limits. Start with the viva quick reference below.
+
+## Viva quick reference
+
+| Module | One sentence | The maths | Main limit |
+|---|---|---|---|
+| `classifier.ts` (M4) | Estimates how likely the reader is struggling now, and how hard the page looks, from 14 measurements. | Logistic regression: weighted sum of normalised features → sigmoid → probability 0–1. The "why" lists the features with the largest weight × value. | Weights are a hand-set prior until the pilot data is trained (`ml/train.py`); one model for everyone. |
+| `user-model.ts` + `rules.ts` (M4–M5) | What AdaptLens believes about this user: stated needs, what they keep or undo where, and how they are doing right now. | Current state: exponential moving average (0.3) with hysteresis (0.15) into ok / maybe / struggling. Preferences: kept/undone counts per (site kind × level), plus cold-start pseudo-counts from traits. | Coarse contexts (4 × 2); counts are per device. |
+| `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
+| `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
+
+Questions to expect, with short answers:
+- *Why not deep learning?* 14 features and a few hundred pilot labels: a
+  logistic regression is accurate enough, explainable feature by feature, tiny
+  and runs on the device in microseconds.
+- *Why a bandit and not just "most kept"?* Picking the current best forever
+  never tries alternatives, so a good adaptation that was unlucky once is
+  never offered again. Thompson sampling keeps trying while uncertain and stops
+  by itself once the evidence is clear.
+- *How do you avoid annoying people?* The user's automation level is a hard
+  cap; interruptions cost more while typing, watching video, right after a
+  page loads or after a recent action; cooldowns (2 min, 5 min after a "no");
+  at most 3 actions per page; a new user only ever gets suggestions.
+- *Is it private?* No network requests at all; everything is in
+  `chrome.storage.local`; the dashboard exports or deletes it.
+- *How do you know undo is exact?* `npm run check:undo` compares the page's
+  HTML before and after for every adaptation, also on real sites.
 
 ## M1 — scaffold
 
@@ -48,8 +75,11 @@ technique, the maths in plain words, and its limits.
   they cover half the screen (likely the app itself). Nothing that contains the
   main content is ever hidden. Limits: misses ads with obfuscated class names;
   may hide a fixed "skip to content" or chat widget the user wanted.
-- **CSS `zoom` for magnification**, not `transform: scale`, because zoom
-  reflows the layout so text still wraps inside the window.
+- ~~**CSS `zoom` for magnification**, not `transform: scale`, because zoom
+  reflows the layout so text still wraps inside the window.~~ **Replaced in
+  M7 by browser zoom** (see M7): CSS zoom does not trigger the site's
+  responsive layout, and the real-site check found sideways scrolling on 5 of
+  13 sites.
 - **Reader view runs Readability on a copy** of the document (it mutates its
   input) and sanitises the result before showing it: scripts, `on*` handlers,
   `style` and `javascript:` links are removed. The dialog is modal, traps Tab,
@@ -398,7 +428,8 @@ and it learns from a handful of outcomes.
 - Each tab reads and writes the model separately, so two tabs saving at the
   same moment can lose one count. Learning tolerates that.
 - Counts never decay, so a change in taste is learned slowly. Reset is on the
-  dashboard (M6).
+  dashboard (M6). Since M7 each count is capped at 1000 when read, which keeps
+  the sampler fast and stops one context dominating forever.
 
 ### controller.ts — mixed-initiative controller
 
@@ -526,3 +557,75 @@ uninstall); the activity log keeps hostnames only.
 **Limits.** The log and counts are per device (no sync until M13). Export is
 not re-importable yet. The dashboard does not show the classifier weights
 (they are the same for everyone until a personal model is trained).
+
+## M7 — tests and hardening (2026-12-11)
+
+**Real-site breakage check** (`npm run check:sites`, `tests/sites/`). Opens
+13 real, varied sites (Wikipedia, MDN, BBC, Guardian, GitHub, Stack
+Overflow, Hacker News, GOV.UK, NHS, W3C WAI, Reddit, a plain-text RFC, an SVG
+image) with the development build and checks every adaptation: it applies or
+declines with a reason, article text stays visible, no new sideways
+scrolling, Off leaves no markers (and the same HTML on pages that do not
+change themselves), no AdaptLens errors, page-analysis time. It writes
+`docs/breakage-report.md`. Kept out of `test:e2e` because it needs the
+internet and real sites change daily; a ✗ is a lead, not proof.
+
+**Finding 1: magnification by CSS `zoom` breaks layouts.** Low-vision mode
+added sideways scrolling on GOV.UK, NHS, MDN, GitHub and the Guardian. CSS
+zoom enlarges the page but the page still thinks the window is 1280 px wide,
+so its responsive (narrow-window) layout never starts. **Decision:** real
+browser zoom through `chrome.tabs.setZoom` (no permission needed), in
+"per-tab" scope so other tabs of the same site are not zoomed. The tab's own
+zoom is remembered in `chrome.storage.session` (memory only) and put back on
+Off. After the fix: no sideways scrolling on any of the 13 sites.
+Consequences handled:
+- AdaptLens's own zoom must not look like "the reader zoomed in" (a struggle
+  signal): `ignoreOwnZoomChange()` moves the zoom baseline instead.
+- Chrome resets per-tab zoom when the tab navigates; the new page's content
+  script asks again (low vision is an all-tab adaptation).
+- If AdaptLens is reloaded while a tab is magnified, the old page script
+  cannot ask for the zoom back. Session storage is cleared by the reload, so
+  the next service-worker start releases any per-tab zoom it has no record of.
+  It re-checks the record after reading the tab's scope, so a magnification
+  that is starting at that moment is never undone.
+- CSS zoom remains as a fallback if browser zoom is refused.
+
+**Finding 2: a corrupted count could freeze a tab.** The Gamma sampler loops
+until it accepts a sample; with a NaN shape no sample is ever accepted.
+**Decision:** sanitise everything read from storage (`migrateUserModel`,
+`sanitiseSettings`, `sanitiseAdaptations`, activity filter): unknown ids,
+categories and traits dropped, counts made whole numbers 0–1000, wrong types
+replaced by defaults. The sampler also refuses bad shapes itself.
+
+**Finding 3: enum-like options were checked with `in`.** `'toString' in
+PALETTES` is true (inherited), so a crafted message could select a function as
+a colour palette. **Decision:** `Object.hasOwn`. Non-finite focus end times
+become "no timer".
+
+**Extension reloaded with tabs open.** Old content scripts are cut off
+("Extension context invalidated") but their timers keep running. **Decision:**
+every 5 s the script checks `chrome.runtime.id`; once gone it undoes all its
+changes, stops, and logs one info line asking for a reload. Save errors are
+not logged once the extension is gone (they cannot succeed and only alarm).
+
+**Odd documents.** Content scripts on `<all_urls>` also run on SVG and XML
+files. **Decision:** only HTML documents with a body are adapted; plain-text
+files (which Chrome shows as HTML) are adapted like pages.
+
+**Repeated failures.** A measurement that throws every 5 s on an unusual page
+would fill the console. **Decision:** `failSafe` stops measuring on that page
+after 3 failures in a row; adaptations keep working.
+
+**Cost on huge pages.** Page analysis walks the whole DOM. **Decision:** the
+next analysis waits at least 500 × the last pass's duration (≤ ~0.2 % of the
+time), between 30 s and 5 minutes. Measured on the 13 sites: 1–50 ms per pass,
+so the 30 s default holds everywhere tested.
+
+**What was not changed.** Iframes are not adapted (top frame only, as
+before): adapting third-party frames would need more permissions and usually
+means ads. Bot checks on some sites (Stack Overflow) interrupt the automated
+check; they are noted in the report, not failures of AdaptLens.
+
+**Limits.** The real-site check sees a first visit without cookies (consent
+banners may cover content) at one window size. It cannot judge how things
+look; the manual script does that.

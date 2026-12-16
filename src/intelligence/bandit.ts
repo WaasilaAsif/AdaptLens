@@ -48,6 +48,9 @@ function normal(random: Random): number {
  * Gamma(shape + 1) × U^(1/shape). Only needed to build Beta samples.
  */
 export function sampleGamma(shape: number, random: Random): number {
+  // A bad shape (NaN, 0, negative, Infinity) would make the loop below never
+  // return and freeze the tab; counts are sanitised on load, this is the last line.
+  if (!Number.isFinite(shape) || shape <= 0) shape = 1;
   if (shape < 1) return sampleGamma(shape + 1, random) * Math.pow(Math.max(random(), Number.MIN_VALUE), 1 / shape);
   const d = shape - 1 / 3;
   const c = 1 / Math.sqrt(9 * d);
