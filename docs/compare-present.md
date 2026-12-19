@@ -31,6 +31,11 @@ In the **With** window:
 4. Labelling mode **off**.
 5. Start the sample server: `npm run samples` (keep the terminal minimised).
 6. Pin the AdaptLens icon so the badge is visible.
+7. Dashboard with `#developer` at the end of its address → **Use the demo
+   profile**, so only features that tested solid can appear
+   (`docs/demo-readiness.md`).
+8. Before each scene, press **Alt+Shift+Z** on the page (or popup → **Restore
+   this page**) so it starts clean.
 
 Check the projector: the purple/blue badge and the toast must be readable
 from the back of the room. If not, zoom both windows to 125 %.
@@ -214,7 +219,7 @@ Take each pair at the same window size and scroll position. Save them in
 | `05-mdn-before.png`, `05-mdn-lowvision.png` | MDN `<p>` page | Low-vision mode, Tab focus on a link |
 | `06-bbc-before.png`, `06-bbc-reader.png` | BBC article | Reader view open |
 | `07-auto-toast.png` | Dense article (narrow) | Automatic change toast + feature panel showing "struggling" |
-| `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal; then with "Last change by AdaptLens" |
+| `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal (now with **Restore this page** above Pause); then with "Last change by AdaptLens" |
 | `09-badges.png` | Toolbar | Blue "1", purple "1", grey "II" (three crops) |
 | `10-dashboard-learned.png`, `10-dashboard-activity.png` | Dashboard | Learned table; activity log |
 | `11-onboarding-permissions.png` | Onboarding step 1 | Permission explanations |
@@ -228,6 +233,8 @@ Windows: Win + Shift + S for a region. For a full page, F12 → Ctrl+Shift+P →
 
 | Problem | Quick fix |
 |---|---|
+| Anything looks wrong on the page (stuck card, odd layout, speech won't stop) | Press **Alt+Shift+Z** (or popup → **Restore this page**): everything AdaptLens did on the page is undone at once. Then carry on with the next scene. |
+| A feature misbehaves repeatedly | Dashboard `#developer` → untick it. It disappears from the popup and the page at once; skip that scene. |
 | No suggestion appears | Read the panel's Decision row aloud, then reload the tab (resets cooldowns and the 3-per-page limit). If it says "below suggest bar", reset what AdaptLens learned on the dashboard. |
 | Sample pages don't load | The `npm run samples` terminal was closed: start it again. |
 | Popup says "isn't running on this page" | Click **Reload tab**. |

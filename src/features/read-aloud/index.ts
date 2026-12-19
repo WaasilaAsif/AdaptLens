@@ -7,8 +7,11 @@
 // Started and stopped by the content script with the rest of AdaptLens, so
 // "Pause on this site" and missing consent leave the page completely alone.
 import { getShadowHost } from '../../content/interventions/dom';
+import { failureHooks, guarded, safely } from '../../content/guard';
+import { isCancelled, isTimeout, TIMEOUTS, withTimeout } from '../../shared/async';
 import { readerHooks } from '../../content/interventions/reader-view';
 import { getReadAloud, setReadAloud } from '../../shared/storage';
+import { flagOn } from '../../shared/flags';
 import { clearSentence, showSentence } from './highlight';
 import {
   announce,
@@ -34,6 +37,12 @@ let player: ReadAloudPlayer | null = null;
 let sentences: Sentence[] = [];
 let prefs: ReadAloudSettings = { ...DEFAULT_READ_ALOUD };
 let voices: SpeechSynthesisVoice[] = [];
+/**
+ * Set while settings and voices load, before the card shows. Stop, Esc, a new
+ * read or leaving the page aborts it, so a late answer can never start speech
+ * the reader already cancelled.
+ */
+let loading: AbortController | null = null;
 /** Stops reading if the text being read disappears (e.g. reader view closes). */
 let watcher: MutationObserver | null = null;
 
@@ -88,6 +97,15 @@ let currentVoice: SpeechSynthesisVoice | null = null;
  * voice, speed and pitch, so voices can be compared without losing the place.
  * Play continues from the paused sentence.
  */
+/**
+ * Wraps a control's handler (and the shortcut): if it fails, reading stops
+ * completely (speech, highlight and card), the error is logged and the reader
+ * gets one calm line. Speech never keeps running behind a broken card.
+ */
+function safe<A extends unknown[]>(label: string, handler: (...args: A) => void): (...args: A) => void {
+  return guarded(label, handler, stopReading);
+}
+
 function previewVoice(): void {
   if (currentVoice === null) return;
   player?.pause();
@@ -109,16 +127,40 @@ function save(patch: Partial<ReadAloudSettings>): void {
   void setReadAloud(prefs);
 }
 
-/** Reads the text inside `range` from its first sentence. Returns false when there is nothing to read. */
+const readRangeSafely = guarded('reading aloud', readRangeUnsafe, stopReading);
+
+/** Reads the text inside `range` from its first sentence. Returns false when there is nothing to read (or it failed). */
 export async function readRange(range: Range): Promise<boolean> {
-  if (!active || !speechAvailable()) return false;
+  return (await readRangeSafely(range)) ?? false;
+}
+
+async function readRangeUnsafe(range: Range): Promise<boolean> {
+  if (!active || !speechAvailable() || !flagOn('read-aloud')) return false;
   const lang = pageLanguage(range);
   const next = sentencesFromRange(range, lang);
   if (next.length === 0) return false;
   stopReading();
 
-  [prefs, voices] = await Promise.all([getReadAloud(), loadVoices(speechSynthesis)]);
-  if (!active) return false;
+  const thisLoad = new AbortController();
+  loading = thisLoad;
+  try {
+    [prefs, voices] = await withTimeout(
+      Promise.all([getReadAloud(), loadVoices(speechSynthesis)]),
+      TIMEOUTS.readAloudStartMs,
+      'loading voices',
+      thisLoad.signal,
+    );
+  } catch (error) {
+    if (isCancelled(error)) return false; // Esc, Stop or a newer request: nothing to say.
+    if (isTimeout(error)) {
+      failureHooks.tell("Reading aloud didn't start: the voices took too long to load. Try again.");
+      return false;
+    }
+    throw error; // anything else: the guard logs it and tidies up
+  } finally {
+    if (loading === thisLoad) loading = null;
+  }
+  if (!active || thisLoad.signal.aborted) return false;
   const voice = pickVoice(voices, prefs.voiceURI, lang);
   if (voice === null) {
     showNoVoice(stopReading);
@@ -154,25 +196,25 @@ export async function readRange(range: Range): Promise<boolean> {
   showControls(
     { rate: prefs.rate, pitch: prefs.pitch, voiceGroups: voiceGroups(lang), voiceURI: voice.voiceURI },
     {
-      onTogglePause: () => player?.togglePause(),
+      onTogglePause: safe('pause or play', () => player?.togglePause()),
       onStop: stopReading,
-      onSkip: (step) => player?.skip(step),
-      onRate: (rate) => {
+      onSkip: safe('next or back', (step: number) => player?.skip(step)),
+      onRate: safe('changing the speed', (rate: number) => {
         save({ rate });
         player?.setRate(rate);
-      },
-      onPitch: (pitch) => {
+      }),
+      onPitch: safe('changing the pitch', (pitch: number) => {
         save({ pitch });
         player?.setPitch(pitch);
-      },
-      onPreview: previewVoice,
-      onVoice: (voiceURI) => {
+      }),
+      onPreview: safe('trying a voice', previewVoice),
+      onVoice: safe('changing the voice', (voiceURI: string) => {
         const chosen = localVoices(voices).find((v) => v.voiceURI === voiceURI) ?? null;
         if (chosen === null) return;
         save({ voiceURI });
         currentVoice = chosen;
         player?.setVoice(chosen);
-      },
+      }),
       // Reader view is a modal dialog, so Tab leaving the card goes back into it.
       onTabOut: readerShadow() ? () => readerShadow()?.querySelector<HTMLElement>('.dialog')?.focus() : undefined,
     },
@@ -213,15 +255,23 @@ function watchForRemoval(range: Range): void {
 
 /** Stops speech and removes the highlight and the card. Safe to call any time. */
 export function stopReading(): void {
-  watcher?.disconnect();
-  watcher = null;
-  player?.stop();
+  loading?.abort();
+  loading = null;
+  // Each step on its own (guard.ts `safely`): whatever fails, speech, highlight and card still go.
+  safely('read aloud: stop watching', () => {
+    watcher?.disconnect();
+    watcher = null;
+  });
+  const stopping = player;
   player = null;
   currentVoice = null;
   sentences = [];
-  if (speechAvailable()) speechSynthesis.cancel();
-  clearSentence(shadowRoots());
-  hideControls();
+  safely('read aloud: stop the player', () => stopping?.stop());
+  safely('read aloud: cancel speech', () => {
+    if (speechAvailable()) speechSynthesis.cancel();
+  });
+  safely('read aloud: clear the highlight', () => clearSentence(shadowRoots()));
+  safely('read aloud: close the card', hideControls);
 }
 
 export function isReading(): boolean {
@@ -241,7 +291,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (controlsShown()) focusControls();
     return;
   }
-  if (event.key === 'Escape' && controlsShown()) {
+  if (event.key === 'Escape' && (controlsShown() || loading !== null)) {
     // Handled before the page (capture), so the first Esc stops reading and a
     // second one reaches the page or reader view as usual.
     event.preventDefault();
@@ -254,7 +304,7 @@ export function startReadAloud(): void {
   if (active) return;
   active = true;
   listeners = new AbortController();
-  document.addEventListener('keydown', onKeyDown, { capture: true, signal: listeners.signal });
+  document.addEventListener('keydown', safe('read aloud shortcut', onKeyDown), { capture: true, signal: listeners.signal });
   // Speech should not continue on a page the user left (bfcache keeps it alive).
   window.addEventListener('pagehide', stopReading, { signal: listeners.signal });
   if (speechAvailable()) readerHooks.onReadAloud = (article) => void readElement(article);

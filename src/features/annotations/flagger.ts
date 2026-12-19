@@ -11,6 +11,7 @@ import { FLAG_ISSUE_TEXT as ISSUE_TEXT } from '../../shared/defaults';
 import { ensureShadowRoot, getShadowHost, isOwnNode, removeShadowHost } from '../../content/interventions/dom';
 import { registerFonts } from '../../content/interventions/fonts';
 import { BASE_CSS } from '../../content/ui/ui-kit';
+import { guarded, onSafeClick } from '../../content/guard';
 
 const PICKER = 'flag-picker';
 
@@ -120,19 +121,21 @@ export function startFlagging(onDone: (result: FlagResult | null) => void): void
 
   const controller = new AbortController();
   const options = { capture: true, signal: controller.signal };
-  document.addEventListener('pointermove', (event) => draw(pageElementAt(event.clientX, event.clientY)), options);
-  document.addEventListener('focusin', (event) => {
+  // Every handler is guarded: a fault ends flagging cleanly instead of leaving the outline stuck.
+  const safe = <E extends Event>(label: string, handler: (event: E) => void) => guarded(label, handler, cancelFlagging);
+  document.addEventListener('pointermove', safe('flag picker', (event: PointerEvent) => draw(pageElementAt(event.clientX, event.clientY))), options);
+  document.addEventListener('focusin', safe('flag picker', (event: FocusEvent) => {
     if (event.target instanceof Element && !isOwnNode(event.target)) draw(event.target);
-  }, options);
+  }), options);
   // Clicking the page chooses an element instead of following links or pressing buttons.
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', safe('choosing an element to flag', (event: MouseEvent) => {
     const element = pageElementAt(event.clientX, event.clientY);
     if (element === null) return;
     event.preventDefault();
     event.stopPropagation();
     choose(element);
-  }, options);
-  document.addEventListener('keydown', (event) => {
+  }), options);
+  document.addEventListener('keydown', safe('flag picker keys', (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       finish(null);
@@ -141,7 +144,7 @@ export function startFlagging(onDone: (result: FlagResult | null) => void): void
       event.stopPropagation();
       choose(target);
     }
-  }, options);
+  }), options);
   stopPicking = () => controller.abort();
 
   // Step 2: say what is wrong.
@@ -203,7 +206,7 @@ function makeButton(text: string, className: string, testId: string, onClick: ()
   element.className = className;
   element.textContent = text;
   element.dataset.testid = testId;
-  element.addEventListener('click', onClick);
+  onSafeClick(element, text, onClick, cancelFlagging);
   return element;
 }
 

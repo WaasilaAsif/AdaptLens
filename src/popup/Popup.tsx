@@ -6,13 +6,18 @@ import {
   type ProfilePresetName,
 } from '../shared/defaults';
 import { IS_DEV_BUILD } from '../shared/env';
-import { sendToBackground, sendToTab } from '../shared/messages';
+import { sendToBackground, sendToTab, type TabMessage, type TabResponseFor } from '../shared/messages';
+import { isTimeout, TIMEOUTS, withTimeout } from '../shared/async';
+import { CALM_FAILURE } from '../content/guard';
 import { pageAccess } from '../shared/page-access';
+import { ALL_ON, type FeatureFlags } from '../shared/flags';
 import {
   getAdaptations,
+  getFlags,
   getLabels,
   getSettings,
   onAdaptationsChanged,
+  onFlagsChanged,
   onLabelsChanged,
   onSettingsChanged,
   setAdaptation,
@@ -49,6 +54,14 @@ const PAGE_MESSAGES: Record<Exclude<PageStatus, 'checking' | 'running'>, string>
 
 /** How long to wait for the content script before deciding it is not running. */
 const PING_TIMEOUT_MS = 1000;
+
+/** Asks the page, but never waits longer than TIMEOUTS.tabReplyMs (a hung page must not freeze the popup). */
+function askTab<M extends TabMessage>(tabId: number, message: M): Promise<TabResponseFor[M['type']]> {
+  return withTimeout(sendToTab(tabId, message), TIMEOUTS.tabReplyMs, `the page's reply to ${message.type}`);
+}
+
+/** Shown when the page did not answer in time. */
+const NO_REPLY = "The page didn't answer in time. Reload the tab and try again.";
 
 /** A timed focus session gets a fresh end time whenever it is (re)started. */
 function withSessionEnd(options: InterventionOptions): InterventionOptions {
@@ -98,6 +111,15 @@ export function Popup() {
   const [saved, setSaved] = useState<Partial<InterventionOptions> | null>(null);
   const [options, setOptions] = useState<InterventionOptions>(DEFAULT_OPTIONS);
   const [message, setMessage] = useState('');
+  /** Confirmation after "Restore this page" (a status, not a warning). */
+  const [restored, setRestored] = useState('');
+  // Feature flags (demo phase): switched-off features are not shown at all.
+  const [flags, setFlags] = useState<FeatureFlags>(ALL_ON);
+
+  useEffect(() => {
+    void getFlags().then(setFlags);
+    return onFlagsChanged(setFlags);
+  }, []);
 
   useEffect(() => {
     void getSettings().then(setSettings);
@@ -128,7 +150,7 @@ export function Popup() {
       if (!(await contentScriptAnswers(tab.id))) return setPageStatus('not-running');
 
       try {
-        const state = await sendToTab(tab.id, { type: 'GET_INTERVENTIONS' });
+        const state = await askTab(tab.id, { type: 'GET_INTERVENTIONS' });
         setPageState(state);
         setPageStatus('running');
         // Show the options the page is actually using for interventions that are on.
@@ -149,21 +171,27 @@ export function Popup() {
     // Options the user picks are learned, so AdaptLens uses them when it applies this itself.
     if (on) void updateUserModel((model) => rememberOptions(model, id, nextOptions[id]));
     if (!isPerTab(id) && !isLocal(id)) {
-      await setAdaptation(id, on ? nextOptions[id] : null);
+      try {
+        await withTimeout(setAdaptation(id, on ? nextOptions[id] : null), TIMEOUTS.storageMs, 'saving the adaptation');
+        setMessage('');
+      } catch (error) {
+        setMessage(isTimeout(error) ? 'Saving took too long. Please try again.' : CALM_FAILURE);
+      }
       return;
     }
     if (tabId === null) return;
     try {
-      const reply = await sendToTab(tabId, {
+      const reply = await askTab(tabId, {
         type: 'TOGGLE_INTERVENTION',
         id,
         on,
         options: nextOptions[id] as unknown as Record<string, unknown>,
       });
       setPageState(reply);
-      setMessage(reply.ok ? '' : (reply.reason ?? 'Something went wrong.'));
-    } catch {
-      setPageStatus('not-running');
+      setMessage(reply.ok ? '' : (reply.reason ?? CALM_FAILURE));
+    } catch (error) {
+      if (isTimeout(error)) setMessage(NO_REPLY);
+      else setPageStatus('not-running');
     }
   }
 
@@ -174,9 +202,10 @@ export function Popup() {
   async function refreshPageState() {
     if (tabId === null) return;
     try {
-      setPageState(await sendToTab(tabId, { type: 'GET_INTERVENTIONS' }));
-    } catch {
-      setPageStatus('not-running');
+      setPageState(await askTab(tabId, { type: 'GET_INTERVENTIONS' }));
+    } catch (error) {
+      if (isTimeout(error)) setMessage(NO_REPLY);
+      else setPageStatus('not-running');
     }
   }
 
@@ -185,6 +214,20 @@ export function Popup() {
     const change = pageState?.lastChange;
     if (!change) return;
     await setOn(change.id, false, options);
+  }
+
+  /** Panic button: everything AdaptLens shows on this page goes, at once (same as Alt+Shift+Z on the page). */
+  async function restorePage() {
+    if (tabId === null) return;
+    setRestored('');
+    try {
+      const reply = await askTab(tabId, { type: 'RESTORE_PAGE' });
+      setPageState(reply);
+      setMessage(reply.ok ? '' : CALM_FAILURE);
+      if (reply.ok) setRestored('Page restored. Every adaptation is off and AdaptLens cards are closed.');
+    } catch (error) {
+      setMessage(isTimeout(error) ? NO_REPLY : CALM_FAILURE);
+    }
   }
 
   async function togglePause() {
@@ -290,7 +333,7 @@ export function Popup() {
       )}
 
       <ul className="interventions" aria-label="Adaptations">
-        {INTERVENTION_IDS.map((id) => (
+        {INTERVENTION_IDS.filter((id) => flags[id]).map((id) => (
           <li key={id} data-on={isOn(id)}>
             <div className="row">
               <span className="name">
@@ -333,6 +376,20 @@ export function Popup() {
 
       <p className="muted hint">Adaptations stay on in all tabs until you switch them off. Reader view is for this page only.</p>
 
+      {pageStatus === 'running' && pageState !== null && !pageState.paused && (
+        <div className="restore-row">
+          <button type="button" className="secondary" data-testid="restore-page" onClick={() => void restorePage()}>
+            Restore this page
+          </button>
+          <p className="muted hint">
+            Turns every adaptation off, closes AdaptLens cards and stops reading aloud. On the page:{' '}
+            <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>.
+          </p>
+          <p role="status" className="hint" data-testid="restore-done">
+            {restored}
+          </p>
+        </div>
+      )}
       {settings !== null && pageState !== null && (
         <div className="pause-row">
           <button type="button" className="secondary" data-testid="pause-site" aria-pressed={pageState.paused} onClick={() => void togglePause()}>
@@ -346,10 +403,10 @@ export function Popup() {
         </div>
       )}
       {settings !== null && pageState !== null && !pageState.paused && tabId !== null && (
-        <Annotate settings={settings} counts={pageState.annotations} tabId={tabId} />
+        <Annotate settings={settings} counts={pageState.annotations} tabId={tabId} flags={flags} />
       )}
       {settings !== null && <AutomationControl level={settings.automationLevel} />}
-      {settings !== null && <ResearchTools settings={settings} />}
+      {settings !== null && <ResearchTools settings={settings} flags={flags} />}
 
       <div className="footer">
         <span className="muted" data-testid="worker-status">
@@ -367,7 +424,7 @@ export function Popup() {
  * Research tools (M3): the live feature panel and labelling mode. Both are off
  * by default and apply to every tab, like the adaptations.
  */
-function ResearchTools({ settings: saved }: { settings: Settings }) {
+function ResearchTools({ settings: saved, flags }: { settings: Settings; flags: FeatureFlags }) {
   const [answers, setAnswers] = useState<number | null>(null);
   // Shown straight away on click; storage confirms a moment later (and other
   // tabs' changes, such as the panel's Close button, flow back in through `saved`).
@@ -383,28 +440,33 @@ function ResearchTools({ settings: saved }: { settings: Settings }) {
     return onLabelsChanged((labels) => setAnswers(labels.length));
   }, []);
 
+  if (!flags['feature-panel'] && !flags.labelling) return null;
   return (
     <details className="research" data-testid="research-tools">
       <summary>Research tools</summary>
-      <label className="check">
-        <input
-          type="checkbox"
-          data-testid="debug-panel-toggle"
-          checked={settings.debugPanel}
-          onChange={(event) => change({ debugPanel: event.target.checked })}
-        />
-        Show the feature panel on pages
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          data-testid="labelling-toggle"
-          checked={settings.labellingMode}
-          onChange={(event) => change({ labellingMode: event.target.checked })}
-        />
-        Labelling mode: ask "Is this section hard to read?"
-      </label>
-      {IS_DEV_BUILD && (
+      {flags['feature-panel'] && (
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="debug-panel-toggle"
+            checked={settings.debugPanel}
+            onChange={(event) => change({ debugPanel: event.target.checked })}
+          />
+          Show the feature panel on pages
+        </label>
+      )}
+      {flags.labelling && (
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="labelling-toggle"
+            checked={settings.labellingMode}
+            onChange={(event) => change({ labellingMode: event.target.checked })}
+          />
+          Labelling mode: ask "Is this section hard to read?"
+        </label>
+      )}
+      {IS_DEV_BUILD && flags.labelling && (
         <label>
           Ask every
           <select
@@ -430,44 +492,63 @@ function ResearchTools({ settings: saved }: { settings: Settings }) {
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** Highlights, notes and "Flag a problem" (M8). */
-function Annotate({ settings, counts, tabId }: { settings: Settings; counts?: { highlights: number; flags: number }; tabId: number }) {
+function Annotate({
+  settings,
+  counts,
+  tabId,
+  flags,
+}: {
+  settings: Settings;
+  counts?: { highlights: number; flags: number };
+  tabId: number;
+  flags: FeatureFlags;
+}) {
   const [toolbar, setToolbar] = useState(settings.selectionToolbar);
   useEffect(() => setToolbar(settings.selectionToolbar), [settings.selectionToolbar]);
   const total = (counts?.highlights ?? 0) + (counts?.flags ?? 0);
+  if (!flags.highlights && !flags['flag-problem']) return null;
   return (
     <section className="annotate" aria-labelledby="annotate-heading" data-testid="annotations">
       <h2 id="annotate-heading">Notes and problems</h2>
-      <p className="muted hint">
-        Select text on the page to highlight it or add a note (keyboard: select, then <kbd>Alt</kbd>+<kbd>Shift</kbd>+
-        <kbd>H</kbd>). Click a highlight to edit its note.
-      </p>
+      {flags.highlights && (
+        <p className="muted hint">
+          Select text on the page to highlight it or add a note (keyboard: select, then <kbd>Alt</kbd>+<kbd>Shift</kbd>+
+          <kbd>H</kbd>). Click a highlight to edit its note.
+        </p>
+      )}
       <p className="hint" data-testid="annotation-counts">
         {total === 0
           ? 'Nothing on this page yet.'
           : `On this page: ${plural(counts!.highlights, 'highlight')}, ${plural(counts!.flags, 'flagged problem')}.`}
       </p>
-      <label className="check hint">
-        <input
-          type="checkbox"
-          data-testid="selection-toolbar-toggle"
-          checked={toolbar}
-          onChange={(event) => {
-            setToolbar(event.target.checked);
-            void updateSettings({ selectionToolbar: event.target.checked });
+      {flags.highlights && (
+        <label className="check hint">
+          <input
+            type="checkbox"
+            data-testid="selection-toolbar-toggle"
+            checked={toolbar}
+            onChange={(event) => {
+              setToolbar(event.target.checked);
+              void updateSettings({ selectionToolbar: event.target.checked });
+            }}
+          />
+          Show the Highlight button when I select text
+        </label>
+      )}
+      {flags['flag-problem'] && (
+        <button
+          type="button"
+          className="secondary"
+          data-testid="flag-problem"
+          onClick={() => {
+            void askTab(tabId, { type: 'START_FLAGGING' })
+              .catch(() => undefined)
+              .finally(() => window.close());
           }}
-        />
-        Show the Highlight button when I select text
-      </label>
-      <button
-        type="button"
-        className="secondary"
-        data-testid="flag-problem"
-        onClick={() => {
-          void sendToTab(tabId, { type: 'START_FLAGGING' }).finally(() => window.close());
-        }}
-      >
-        Flag a problem on this page
-      </button>
+        >
+          Flag a problem on this page
+        </button>
+      )}
     </section>
   );
 }

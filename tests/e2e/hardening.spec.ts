@@ -3,6 +3,7 @@
 // reloaded while pages are open (that test runs last: it restarts the extension).
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   engineOff,
   expectNoExtensionErrors,
   giveConsent,
@@ -27,6 +28,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await handle?.context.close();
+});
+
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
 });
 
 const zoomOf = (page: Page) => page.evaluate(() => Math.round(window.devicePixelRatio * 100) / 100);

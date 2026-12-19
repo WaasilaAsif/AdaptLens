@@ -3,6 +3,9 @@
 // reach the extension. Everything else is the real extension.
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
+  fakeSpeech,
+  inExtensionWorld,
   engineOff,
   expectNoExtensionErrors,
   giveConsent,
@@ -28,49 +31,12 @@ test.afterAll(async () => {
 });
 
 test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
   await handle.worker.evaluate(() => chrome.storage.local.remove(['adaptations', 'readAloud']));
   await patchSettings(handle, { pausedSites: [] });
   expectNoExtensionErrors(handle);
 });
-
-/** Runs an expression in AdaptLens's content-script world (via the DevTools protocol). */
-async function inExtensionWorld<T>(page: Page, expression: string): Promise<T> {
-  const cdp = await page.context().newCDPSession(page);
-  const contexts: { id: number; origin: string; auxData?: { type?: string } }[] = [];
-  cdp.on('Runtime.executionContextCreated', (event) => contexts.push(event.context));
-  await cdp.send('Runtime.enable');
-  const world = contexts.find((c) => c.auxData?.type === 'isolated' && c.origin.startsWith('chrome-extension://'));
-  if (!world) throw new Error('AdaptLens content-script world not found');
-  const result = await cdp.send('Runtime.evaluate', { expression, contextId: world.id, returnByValue: true, awaitPromise: true });
-  await cdp.detach();
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
-  return result.result.value as T;
-}
-
-/**
- * A fake speechSynthesis: records what would be spoken and lets the test finish
- * each utterance. `online` voices have localService false and must never be used.
- */
-async function fakeSpeech(page: Page, voices: { name: string; lang: string; local: boolean }[]): Promise<void> {
-  await inExtensionWorld(
-    page,
-    `(() => {
-      const voices = ${JSON.stringify(voices)}.map((v, i) => ({ voiceURI: v.name, name: v.name, lang: v.lang, localService: v.local, default: i === 0 }));
-      const state = { spoken: [], current: null };
-      window.__speech = state;
-      window.__finish = () => { const u = state.current; state.current = null; u && u.onend && u.onend(new Event('end')); };
-      class FakeUtterance { constructor(text) { this.text = text; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; this.onend = null; this.onerror = null; } }
-      const synth = {
-        getVoices: () => voices,
-        speak: (u) => { state.spoken.push({ text: u.text, rate: u.rate, pitch: u.pitch, voice: u.voice && u.voice.name }); state.current = u; },
-        cancel: () => { state.current = null; },
-        addEventListener() {}, removeEventListener() {},
-      };
-      Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
-      window.SpeechSynthesisUtterance = FakeUtterance;
-    })()`,
-  );
-}
 
 const spoken = (page: Page) => inExtensionWorld<{ text: string; rate: number; pitch: number; voice: string }[]>(page, 'window.__speech.spoken');
 const finish = (page: Page) => inExtensionWorld(page, 'window.__finish()');
@@ -180,6 +146,21 @@ test('says so in plain words when only online voices exist, and sends nothing to
   expect(await spoken(page)).toEqual([]);
   await page.getByTestId('read-aloud-no-voice-ok').click();
   await expect(page.getByTestId('read-aloud-no-voice')).toHaveCount(0);
+  await page.close();
+});
+
+test('Esc while the voices are still loading cancels: no card appears later and nothing is spoken', async () => {
+  const page = await openSample(handle, 'dense-article.html');
+  // No voices yet and no "voiceschanged" event: loading waits its full 1.5 s.
+  await fakeSpeech(page, []);
+  await selectParagraph(page);
+  await page.keyboard.press('Alt+Shift+R');
+  await page.keyboard.press('Escape');
+  // Longer than the voice wait: a late answer must not open a card.
+  await page.waitForTimeout(2500);
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByTestId('read-aloud-no-voice')).toHaveCount(0);
+  expect(await spoken(page)).toEqual([]);
   await page.close();
 });
 

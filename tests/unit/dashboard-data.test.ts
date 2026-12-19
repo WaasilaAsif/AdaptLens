@@ -107,7 +107,7 @@ describe('dashboard controls', () => {
     const exported = await exportAllData(new Date('2026-12-10T12:00:00Z'));
     expect(exported.format).toBe(1);
     expect(exported.exportedAt).toBe('2026-12-10T12:00:00.000Z');
-    expect(Object.keys(exported.data).sort()).toEqual(['activity', 'adaptations', 'annotations', 'labels', 'readAloud', 'settings', 'userModel']);
+    expect(Object.keys(exported.data).sort()).toEqual(['activity', 'adaptations', 'annotations', 'featureFlags', 'labels', 'readAloud', 'settings', 'userModel']);
     expect(exported.data.annotations).toEqual({ highlights: [], flags: [] });
     expect(exported.data.userModel).toEqual(LEARNED);
     expect(exported.data.adaptations).toEqual({ 'reading-ruler': {} });

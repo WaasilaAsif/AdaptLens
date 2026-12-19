@@ -3,6 +3,7 @@
 // the automation level from the popup.
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   giveConsent,
   launchExtension,
@@ -28,6 +29,8 @@ test.afterAll(async () => {
 });
 
 test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
   await handle.worker.evaluate(() => chrome.storage.local.remove(['userModel', 'adaptations', 'activity']));
   await patchSettings(handle, { automationLevel: 'suggest', pausedSites: [], debugPanel: false });
   expectNoExtensionErrors(handle);

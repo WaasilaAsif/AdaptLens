@@ -24,6 +24,7 @@ import {
   type Trait,
 } from './types';
 import { DEFAULT_READ_ALOUD, sanitiseReadAloud, type ReadAloudSettings } from '../features/read-aloud/settings';
+import { ALL_ON, sanitiseFlags, type FeatureFlags } from './flags';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -43,6 +44,7 @@ const DEFAULTS: StorageShape = {
   activity: [],
   annotations: { highlights: [], flags: [] },
   readAloud: DEFAULT_READ_ALOUD,
+  featureFlags: ALL_ON,
 };
 
 /** Every key AdaptLens stores (for export). */
@@ -97,10 +99,11 @@ export async function exportAllData(now = new Date()): Promise<DataExport> {
   const userModel = migrateUserModel(data.userModel);
   const annotations = sanitiseAnnotations(data.annotations);
   const readAloud = sanitiseReadAloud(data.readAloud);
+  const featureFlags = sanitiseFlags(data.featureFlags);
   return {
     format: DATA_EXPORT_FORMAT,
     exportedAt: now.toISOString(),
-    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud },
+    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud, featureFlags },
   };
 }
 
@@ -192,6 +195,11 @@ export async function setAdaptation<K extends InterventionId>(
   if (options === null) delete next[id];
   else next[id] = options;
   await setItem('adaptations', next);
+}
+
+/** "Restore this page": every adaptation off, in every tab (like switching each off in the popup). */
+export async function clearAdaptations(): Promise<void> {
+  await setItem('adaptations', {});
 }
 
 export function onAdaptationsChanged(
@@ -453,4 +461,25 @@ export async function getReadAloud(): Promise<ReadAloudSettings> {
 
 export async function setReadAloud(value: ReadAloudSettings): Promise<void> {
   await setItem('readAloud', sanitiseReadAloud(value));
+}
+
+// ---------------------------------------------------------------------------
+// Feature flags (demo phase): missing or damaged entries mean "on".
+
+export async function getFlags(): Promise<FeatureFlags> {
+  return sanitiseFlags(await getItem('featureFlags'));
+}
+
+export async function setFlags(value: FeatureFlags): Promise<void> {
+  await setItem('featureFlags', sanitiseFlags(value));
+}
+
+export function onFlagsChanged(listener: (flags: FeatureFlags) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.featureFlags;
+    if (area !== 'local' || change === undefined) return;
+    listener(sanitiseFlags(change.newValue));
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
 }

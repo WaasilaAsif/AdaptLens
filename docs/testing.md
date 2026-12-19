@@ -1,4 +1,4 @@
-# AdaptLens — manual test script (M1–M8.5)
+# AdaptLens — manual test script (M1–M8.5 and demo phase)
 
 One script, run **top to bottom, in order**. Each phase leaves the extension in
 a known state that the next phase relies on, so don't skip around. If you must
@@ -622,6 +622,80 @@ never used.
 
 ---
 
+## Demo phase — guardrails and final checks (before the 22 Dec presentation)
+
+Uses a fresh release build (`npm run build`, then reload AdaptLens on
+`chrome://extensions`). Keep `npm run samples` running. Automation **Only when
+I ask**, nothing on.
+
+### D1 Feature switches (Developer section)
+
+The Developer section is hidden from normal users. To open it, open the
+dashboard (popup → **Open dashboard**), click the address bar, add
+`#developer` to the end of the address and press Enter.
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| D1.1 | Open the dashboard normally and scroll to the end. | The last section is **Your data**. There is no Developer section and no link to it in the section menu. | [ ] | [ ] |
+| D1.2 | Add `#developer` to the dashboard address and press Enter. | A **Developer** section appears at the end: a line saying which profile is on, the buttons **Use the demo profile** and **Turn every feature on**, and a table with one row per feature (a tick box, its name, what it does, and "Solid", "Flaky" or "Broken"). | [ ] | [ ] |
+| D1.3 | Open the dense article in another browser tab. Popup → Reading ruler **On**. Back on the dashboard, untick **Reading ruler**. | The ruler disappears from the article at once. The line at the top of the section says "Custom: some features are switched off." | [ ] | [ ] |
+| D1.4 | Open the popup on the article. | Reading ruler is not in the list at all. | [ ] | [ ] |
+| D1.5 | Tick **Reading ruler** again. | The ruler comes back on the article by itself (it was still switched on for all tabs). | [ ] | [ ] |
+| D1.6 | Untick **Flag a problem** and **Highlights and notes**. Open the popup on the article. | The "Notes and problems" box is gone. Selecting text on the page shows no toolbar. Your saved highlights are not drawn, but the dashboard still lists them. | [ ] | [ ] |
+| D1.7 | Click **Use the demo profile**. | Only the features marked "Solid" are ticked. The top line says "Demo profile …". | [ ] | [ ] |
+| D1.8 | Click **Turn every feature on**. | Every box is ticked; the line says "Every feature is on." | [ ] | [ ] |
+
+> **State after D1:** every feature on (or the demo profile, if you are about
+> to present), nothing else changed.
+
+### D2 Calm failure messages
+
+Real failures are hard to cause by hand, so the automated tests cover them
+(`tests/unit/guard.test.ts`: a failing apply is undone, a failing button closes
+its card, speech stops). By hand, check the messages people can meet:
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| D2.1 | Open http://localhost:5500/ (the list of sample pages). Popup → Reader view **On**. | Nothing opens on the page. The popup shows one plain line: "No article found on this page." No error card, no grey overlay left on the page. | [ ] | [ ] |
+| D2.2 | Use AdaptLens normally for a minute on the dense article (switch two adaptations on and off, highlight a word, read a sentence aloud). | No "Couldn't do that on this page." card appears. If one does, write down what you did just before it in the notes table. | [ ] | [ ] |
+
+### D3 Waiting and cancelling
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| D3.1 | On the dense article, select a paragraph, press **Alt+Shift+R** and straight away **Esc**. Wait 3 seconds. | Nothing is read and no Read aloud card appears afterwards. (If reading had already started, Esc stops it and the card goes, as in 14c.7.) | [ ] | [ ] |
+| D3.2 | Open the popup on the dense article, switch Reading profile on and off. | Each click answers at once. You never see a spinner or a "Loading…" that stays. | [ ] | [ ] |
+| D3.3 | Dashboard → **Export all my data**. | A file is saved within a second and the line under the buttons says "Exported all your data." | [ ] | [ ] |
+
+### D4 Restore this page (the panic button)
+
+**Alt+Shift+Z** means hold Alt and Shift and press Z.
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| D4.1 | On the dense article, switch on Reading profile, Focus mode, Reading ruler and Low-vision mode in the popup. Highlight a few words (select, Alt+Shift+H). Select a paragraph and press **Alt+Shift+R** so it is being read aloud. | The page is magnified and changed; the words are highlighted; speech is playing with the Read aloud card bottom-right. | [ ] | [ ] |
+| D4.2 | Click once on the page text, then press **Alt+Shift+Z**. | At once: speech stops, the Read aloud card and every other AdaptLens card disappear, the highlight is gone, the page is back to its normal size and look. Console check (see "Words used") prints `null`. | [ ] | [ ] |
+| D4.3 | Open the popup. | Every adaptation shows **Off**. | [ ] | [ ] |
+| D4.4 | Open the dashboard → Highlights and notes. | Your highlight is still listed (restoring hides it on the page, it does not delete it). Reload the article: the highlight is drawn again. | [ ] | [ ] |
+| D4.5 | On the article, switch Reader view **On** and Reading ruler **On** in the popup. In the popup, click **Restore this page**. | Reader view closes, the ruler goes, and the popup says "Page restored. Every adaptation is off and AdaptLens cards are closed." Both toggles show **Off**. | [ ] | [ ] |
+| D4.6 | Keyboard only: open the popup with the keyboard (Alt+Shift+A is for page cards, so click the AdaptLens icon once), press **Tab** until **Restore this page** has the focus ring, press **Enter**. | Same result as D4.5. Screen reader (if on) announces "Page restored…". | [ ] | [ ] |
+| D4.7 | Switch Reading ruler **On** again. | It works as before: restoring did not switch AdaptLens off. | [ ] | [ ] |
+
+### D5 Final checks on the presenting laptop (Monday)
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| D5.1 | Fresh install: delete `dist/`, run `npm run build`, create a new Chrome profile, load `dist/` as an unpacked extension. | Onboarding opens by itself; consent works; the popup says "Active". | [ ] | [ ] |
+| D5.2 | On the presenting laptop, set its real screen resolution and Windows scaling (Settings → System → Display), Chrome zoom 100 %. Open the popup, the dashboard and the dense article. | Nothing is cut off or overlapping; cards stay inside the window; the popup has no sideways scroll bar. | [ ] | [ ] |
+| D5.3 | Windows light mode, then dark mode (Settings → Personalisation → Colours). Repeat D5.2 quickly. | Every surface is readable in both. | [ ] | [ ] |
+| D5.4 | Run the demo script with the keyboard only (no mouse). | Every scene can be done; the focus ring is always visible. | [ ] | [ ] |
+| D5.5 | Narrator on (Ctrl+Win+Enter) for one step: accept a suggestion with the keyboard. | The suggestion and the toast are announced. Narrator off. | [ ] | [ ] |
+| D5.6 | Dashboard#developer → **Use the demo profile**. Press **Alt+Shift+Z** on the article. | Only solid features are on; the page is clean and ready. | [ ] | [ ] |
+
+
+
+---
+
 ## Phase 15 — Automated tests (before every commit)
 
 ```powershell
@@ -643,8 +717,8 @@ python ml/train.py --selftest
 | # | Expected | W | F |
 |---|---|---|---|
 | 15.1 | Typecheck: no output. | [ ] | [ ] |
-| 15.2 | Unit tests: 224 passed. | [ ] | [ ] |
-| 15.3 | E2E: 50 passed (it includes the undo check). | [ ] | [ ] |
+| 15.2 | Unit tests: 246 passed. | [ ] | [ ] |
+| 15.3 | E2E: 55 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
 
 What they cover:

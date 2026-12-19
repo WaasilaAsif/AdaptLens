@@ -71,6 +71,8 @@ export type TabMessage =
   | { type: 'GET_INTERVENTIONS' }
   /** Starts "Flag a problem" on the page (M8). */
   | { type: 'START_FLAGGING' }
+  /** Panic button (demo phase): undo everything AdaptLens shows on the page, at once. */
+  | { type: 'RESTORE_PAGE' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -85,6 +87,7 @@ export type TabResponseFor = {
   PING_CONTENT: { ok: true };
   GET_INTERVENTIONS: InterventionState;
   START_FLAGGING: { ok: boolean };
+  RESTORE_PAGE: InterventionState & { ok: boolean };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -100,6 +103,7 @@ export function isTabMessage(value: unknown): value is TabMessage {
     case 'PING_CONTENT':
     case 'GET_INTERVENTIONS':
     case 'START_FLAGGING':
+    case 'RESTORE_PAGE':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (

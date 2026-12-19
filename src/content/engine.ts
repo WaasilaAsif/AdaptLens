@@ -30,7 +30,9 @@ import { hideSuggestion, isSuggestionShown, showSuggestion } from './ui/suggesti
 import { hideToast, isToastShown, showToast } from './ui/toast';
 import { isEditable } from './ui/label-prompt';
 import { getShadowHost } from './interventions/dom';
-import { reportError } from './guard';
+import { guarded, reportError } from './guard';
+import { flagOn, flagsOff } from '../shared/flags';
+import { INTERVENTION_IDS } from '../shared/types';
 
 /** An applied adaptation counts as kept once it has stayed on this long. */
 export const KEEP_AFTER_MS = 60_000;
@@ -91,6 +93,32 @@ export function setAutomationLevel(next: AutomationLevel): void {
   level = next;
   // Lowering the cap takes back an open offer straight away.
   if (next === 'manual') hideSuggestion();
+}
+
+/**
+ * "Restore this page": close the suggestion and the toast, forget the change
+ * waiting to be judged (a panic button is not an "undo" the bandit should
+ * learn from), and hold back for the usual cooldown before acting again.
+ */
+export function engineStandDown(): void {
+  hideSuggestion();
+  hideToast();
+  if (pending) window.clearTimeout(pending.timer);
+  pending = null;
+  lastChange = null;
+  lastActionAt = Date.now();
+}
+
+/** Suggestions were switched off (Developer section): take back what is showing. */
+export function noteSuggestionsOff(): void {
+  hideSuggestion();
+  hideToast();
+}
+
+/** Adaptations switched off by a feature flag: never offered (treated like "already on"). */
+function flaggedOffIds(): InterventionId[] {
+  const off = flagsOff();
+  return INTERVENTION_IDS.filter((id) => off.includes(id));
 }
 
 export function lastEngineDecision(): Decision | null {
@@ -195,14 +223,14 @@ function applyAndExplain(
   showToast(
     { text, blockLabel: blockLabel(category, 'apply') },
     {
-      onUndo: () => {
+      onUndo: guarded('undo from the explanation', () => {
         toggleIntervention(choice.id, false);
         lastChange = null;
         hooks?.afterChange();
         lastWasRejected = true;
         settlePending('undone');
-      },
-      onBlock: () => {
+      }, () => takeBack(choice.id)),
+      onBlock: guarded('"Don\'t do this again"', () => {
         toggleIntervention(choice.id, false);
         lastChange = null;
         hooks?.afterChange();
@@ -211,19 +239,28 @@ function applyAndExplain(
         pending = null;
         learn(choice.id, category, bucket, 'undone', true);
         log('blocked', choice.id);
-      },
+      }, () => takeBack(choice.id)),
     },
   );
+}
+
+/** If applying or undoing failed half-way: the adaptation is taken off this page and its toast closed. */
+function takeBack(id: InterventionId): void {
+  toggleIntervention(id, false);
+  hideToast();
+  if (lastChange?.id === id) lastChange = null;
+  hooks?.afterChange();
 }
 
 /** Runs the loop once for a new prediction (every 5 s, and once on load). */
 export function onEnginePrediction(prediction: Prediction, vector: FeatureVector | null, random: Random = Math.random): Decision | null {
   if (!hooks || !model) return null;
+  if (!flagOn('suggestions')) return null;
   if (location.href !== pageHref) newPage();
 
   const category = prediction.category.category;
   const bucket: ActingBucket = prediction.struggle.bucket === 'struggling' ? 'struggling' : 'maybe';
-  const choice = chooseArm(model, { category, bucket, active: activeIds() }, hooks.random ?? random);
+  const choice = chooseArm(model, { category, bucket, active: [...activeIds(), ...flaggedOffIds()] }, hooks.random ?? random);
   const now = Date.now();
   const decision = decide({
     level,
@@ -253,7 +290,10 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
   const picked = decision.choice;
 
   if (decision.kind === 'apply') {
-    applyAndExplain(picked, category, bucket, appliedText(picked.id, because), 'applied', because);
+    // Not started by the reader, so a failure is only logged (no notice), and the page is put back.
+    guarded('automatic change', applyAndExplain, () => takeBack(picked.id), { quiet: true })(
+      picked, category, bucket, appliedText(picked.id, because), 'applied', because,
+    );
     return decision;
   }
 
@@ -262,7 +302,11 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
     { text: suggestionText(picked.id), because: because.charAt(0).toUpperCase() + because.slice(1), blockLabel: blockLabel(category, 'suggest') },
     {
       // Accepting is a good sign, but the real test is whether it stays on.
-      onAccept: () => applyAndExplain(picked, category, bucket, acceptedText(picked.id), 'accepted', because),
+      onAccept: guarded(
+        'turning on a suggestion',
+        () => applyAndExplain(picked, category, bucket, acceptedText(picked.id), 'accepted', because),
+        () => takeBack(picked.id),
+      ),
       onDismiss: () => {
         lastWasRejected = true;
         learn(picked.id, category, bucket, 'undone');

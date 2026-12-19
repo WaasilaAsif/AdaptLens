@@ -1,6 +1,7 @@
 // M2: every intervention toggled from the real popup UI, on every sample page.
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   engineOff,
   giveConsent,
@@ -26,6 +27,8 @@ test.afterAll(async () => {
 
 // Adaptations are saved for all tabs, so each test starts from a clean slate.
 test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
   await handle.worker.evaluate(() => chrome.storage.local.remove('adaptations'));
   expectNoExtensionErrors(handle);
 });

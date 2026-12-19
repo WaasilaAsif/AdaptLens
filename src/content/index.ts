@@ -4,13 +4,17 @@
 // at all on sites the user paused.
 import { isTabMessage, sendToBackground, type TabMessage, type TabResponseFor } from '../shared/messages';
 import {
+  clearAdaptations,
   getAdaptations,
+  getFlags,
   getSettings,
   onAdaptationsChanged,
+  onFlagsChanged,
   onSettingsChanged,
   setAdaptation,
 } from '../shared/storage';
-import { isPerTab, type InterventionId, type InterventionState, type Settings } from '../shared/types';
+import { flagOn, setCurrentFlags, type FeatureFlags } from '../shared/flags';
+import { INTERVENTION_IDS, isPerTab, type InterventionId, type InterventionState, type Settings } from '../shared/types';
 import { onInterventionsChanged } from './interventions/contract';
 import { startObserver, stopObserver } from './interventions/observer';
 import {
@@ -23,19 +27,23 @@ import {
 } from './interventions/registry';
 import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing, stopSensing } from './sensing/features';
 import { reportBadge } from './ui/badge';
-import { extensionAlive, failSafe, isAdaptableDocument, reportError } from './guard';
-import { lastEngineChange, noteSwitchedOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
+import { CALM_FAILURE, extensionAlive, failSafe, failureHooks, guarded, isAdaptableDocument, reportError, safely } from './guard';
+import { hideNotice, showNotice } from './ui/notice';
+import { cancelFlagging } from '../features/annotations/flagger';
+import { engineStandDown, lastEngineChange, noteSwitchedOff, noteSuggestionsOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
-import { startReadAloud, stopReadAloud } from '../features/read-aloud';
-import { annotationCounts, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
+import { startReadAloud, stopReadAloud, stopReading } from '../features/read-aloud';
+import { annotationCounts, applyAnnotationFlags, clearAnnotationsFromPage, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
 /** Running = consented and not paused here. */
 let running = false;
 let paused = false;
 let predictionStarted = false;
+/** The latest settings, so a flag change can re-apply the research tools. */
+let lastSettings: Settings | null = null;
 
 function isPausedHere(settings: Settings): boolean {
   return settings.pausedSites.includes(location.hostname);
@@ -54,6 +62,9 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
       return pageState();
     case 'START_FLAGGING':
       return { ok: flagProblem() };
+    case 'RESTORE_PAGE':
+      restorePage();
+      return { ...pageState(), ok: true };
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
         const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
@@ -65,6 +76,67 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
       return { ...pageState(), ok: result.ok, reason: result.ok ? undefined : result.reason };
     }
   }
+}
+
+/**
+ * Answers the popup inside a guard: if handling the request throws, what it
+ * started is taken back and the popup gets a calm "couldn't" reply instead of
+ * no reply at all. The popup shows the line itself, so no notice on the page.
+ */
+function answer(message: TabMessage): TabResponseFor[TabMessage['type']] {
+  const restore = () => {
+    if (message.type === 'TOGGLE_INTERVENTION') toggleIntervention(message.id, false);
+    if (message.type === 'START_FLAGGING') cancelFlagging();
+    afterInterventionsChanged();
+  };
+  const reply = guarded(`popup request ${message.type}`, handleTabMessage, restore, { quiet: true })(message);
+  if (reply !== undefined) return reply;
+  switch (message.type) {
+    case 'TOGGLE_INTERVENTION':
+      return { ...pageState(), ok: false, reason: CALM_FAILURE };
+    case 'START_FLAGGING':
+      return { ok: false };
+    case 'RESTORE_PAGE':
+      return { ...pageState(), ok: false };
+    case 'PING_CONTENT':
+      return { ok: true };
+    case 'GET_INTERVENTIONS':
+      return pageState();
+  }
+}
+
+/**
+ * The panic button ("Restore this page", popup or Alt+Shift+Z). Puts the page
+ * back the way the site made it, all at once: speech stops, every AdaptLens
+ * card closes, highlights are no longer drawn here, and every adaptation is
+ * switched off. Each step runs on its own (`safely`), so one failure cannot
+ * stop the rest. Shared adaptations are removed from the saved ones too, so
+ * the popup shows them Off (other tabs follow, as when switching off in the
+ * popup). Saved data (highlights, what was learned) is kept, and nothing is
+ * learned from the panic itself.
+ */
+function restorePage(): void {
+  safely('restore: stop reading aloud', stopReading);
+  safely('restore: close suggestion and toast', engineStandDown);
+  safely('restore: close notes, toolbar and flag picker', clearAnnotationsFromPage);
+  safely('restore: close the feature panel', hideDebugPanel);
+  safely('restore: close the labelling question', () => {
+    stopLabelling();
+    // Labelling stays switched on in settings; only the question on screen goes.
+    if (running && lastSettings?.labellingMode && flagOn('labelling')) startLabelling(lastSettings.labellingIntervalSec);
+  });
+  safely('restore: close the notice', hideNotice);
+  undoAll();
+  afterInterventionsChanged();
+  if (running) clearAdaptations().catch((error: unknown) => reportError('could not switch the saved adaptations off', error));
+}
+
+/** Alt+Shift+Z anywhere on the page: the panic button (no clash with Alt+Shift+A/H/R or Chrome's I/T). */
+function onPanicKey(event: KeyboardEvent): void {
+  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== 'KeyZ') return;
+  event.preventDefault();
+  event.stopPropagation();
+  restorePage();
 }
 
 /**
@@ -92,14 +164,15 @@ function afterInterventionsChanged(): void {
 
 /** Research tools from the popup: the debug panel and labelling mode (both off by default). */
 function applyResearchSettings(settings: Settings): void {
-  if (settings.debugPanel && !isDebugPanelShown()) {
+  const panel = settings.debugPanel && flagOn('feature-panel');
+  if (panel && !isDebugPanelShown()) {
     showDebugPanel();
     // Fill it straight away instead of after 5 s (without counting an extra vector).
     updateDebugPanel(computeVectorNow(), currentPrediction(), lastEngineDecision());
-  } else if (!settings.debugPanel) {
+  } else if (!panel) {
     hideDebugPanel();
   }
-  if (settings.labellingMode) startLabelling(settings.labellingIntervalSec);
+  if (settings.labellingMode && flagOn('labelling')) startLabelling(settings.labellingIntervalSec);
   else stopLabelling();
 }
 
@@ -108,7 +181,7 @@ async function activate(settings: Settings): Promise<void> {
   if (running) return;
   running = true;
   // Read aloud only answers the user's own Alt+Shift+R or button press; it watches nothing.
-  startReadAloud();
+  if (flagOn('read-aloud')) startReadAloud();
   // Adaptations switched on in the popup apply to every tab, including ones
   // opened later, so the user does not have to switch them on again per tab.
   syncWithSaved(await getAdaptations());
@@ -132,27 +205,32 @@ async function activate(settings: Settings): Promise<void> {
 function deactivate(): void {
   if (!running) return;
   running = false;
-  stopReadAloud();
-  stopEngine();
-  stopSensing();
-  stopLabelling();
-  hideDebugPanel();
-  stopAnnotations();
+  // Each step on its own: one failing part must not stop the rest from being undone.
+  safely('stopping read aloud', stopReadAloud);
+  safely('stopping the engine', stopEngine);
+  safely('stopping sensing', stopSensing);
+  safely('stopping labelling', stopLabelling);
+  safely('closing the feature panel', hideDebugPanel);
+  safely('stopping annotations', stopAnnotations);
   undoAll();
   afterInterventionsChanged();
 }
+
+/** Starting failed half-way (an error in one part): undo everything rather than leave a half-adapted page. */
+const activateSafely = guarded('starting AdaptLens on this page', activate, deactivate, { quiet: true });
 
 /**
  * Runs AdaptLens here only while the user has consented and has not paused this
  * site. "Delete everything" on the dashboard removes consent, so every tab
  * undoes its changes at once.
  */
-function onSettings(settings: Settings): void {
+/** Returns the start-up promise when this call starts AdaptLens on the page (awaited once, in start()). */
+function onSettings(settings: Settings): Promise<unknown> | void {
+  lastSettings = settings;
   paused = isPausedHere(settings);
   const shouldRun = settings.consented && !paused;
   if (shouldRun && !running) {
-    void activate(settings);
-    return;
+    return activateSafely(settings);
   }
   if (!shouldRun) {
     if (running) deactivate();
@@ -164,13 +242,45 @@ function onSettings(settings: Settings): void {
   setSelectionToolbar(settings.selectionToolbar);
 }
 
+/**
+ * A feature flag changed (dashboard, Developer section). Features switched off
+ * are stopped and their traces removed at once; ones switched back on start
+ * again. Nothing happens while AdaptLens is not running on this page.
+ */
+function applyFlags(flags: FeatureFlags): void {
+  setCurrentFlags(flags);
+  if (!running) return;
+  for (const id of INTERVENTION_IDS) {
+    if (!flagOn(id) && getInterventionState().active.includes(id)) toggleIntervention(id, false);
+  }
+  if (flagOn('read-aloud')) startReadAloud();
+  else stopReadAloud();
+  if (!flagOn('suggestions')) noteSuggestionsOff();
+  applyAnnotationFlags();
+  if (lastSettings) applyResearchSettings(lastSettings);
+  // A switched-on adaptation that is saved for all tabs comes back.
+  void getAdaptations().then((saved) => {
+    if (!running) return;
+    syncWithSaved(saved);
+    afterInterventionsChanged();
+  });
+  afterInterventionsChanged();
+}
+
 async function start(): Promise<void> {
   if (started) return;
   started = true;
+  // A failed action shows one calm line on the page (guard.ts).
+  failureHooks.tell = showNotice;
+  // The panic shortcut listens from the start, before anything else can go wrong.
+  document.addEventListener('keydown', guarded('restore shortcut', onPanicKey, undoAll), true);
+  // Flags first: nothing may start before it is known to be switched on.
+  setCurrentFlags(await getFlags());
+  onFlagsChanged(applyFlags);
 
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     if (!isTabMessage(message)) return false;
-    sendResponse(handleTabMessage(message));
+    sendResponse(answer(message));
     return false;
   });
   // Interventions that end themselves (reader view Close, focus timer) report here.
@@ -205,8 +315,11 @@ async function start(): Promise<void> {
   );
 
   const settings = await getSettings();
-  onSettings(settings);
+  const starting = onSettings(settings);
   onSettingsChanged(onSettings);
+  // "Active" only once everything is listening (toolbar, shortcuts, engine): a
+  // selection made right after this line is answered. Tests wait for this line.
+  await starting;
 
   console.info(paused ? 'AdaptLens paused on this site' : 'AdaptLens active');
 }
@@ -218,14 +331,14 @@ async function start(): Promise<void> {
  */
 function shutDownOrphaned(): void {
   running = false;
-  stopReadAloud();
-  stopEngine();
-  stopSensing();
-  stopLabelling();
-  hideDebugPanel();
-  stopAnnotations();
+  safely('stopping read aloud', stopReadAloud);
+  safely('stopping the engine', stopEngine);
+  safely('stopping sensing', stopSensing);
+  safely('stopping labelling', stopLabelling);
+  safely('closing the feature panel', hideDebugPanel);
+  safely('stopping annotations', stopAnnotations);
   undoAll();
-  stopObserver();
+  safely('stopping the page observer', stopObserver);
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');
 }
 

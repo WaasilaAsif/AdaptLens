@@ -1,5 +1,6 @@
 // Types shared by the content script, service worker and extension pages.
 import type { ReadAloudSettings } from '../features/read-aloud/settings';
+import type { FeatureFlags } from './flags';
 
 /** How much initiative the user lets AdaptLens take (the "automation cap"). */
 export type AutomationLevel = 'manual' | 'suggest' | 'automatic';
@@ -56,6 +57,8 @@ export interface StorageShape {
   annotations: Annotations;
   /** Read-aloud speed, pitch and voice (M8.5). */
   readAloud: ReadAloudSettings;
+  /** Feature switches for the demo phase (see shared/flags.ts). */
+  featureFlags: FeatureFlags;
 }
 
 // ---------------------------------------------------------------------------

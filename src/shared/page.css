@@ -161,6 +161,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--lens); width: 
 .last-change p { margin: 0; flex: 1; }
 
 .pause-row { margin: 8px 0; }
+.restore-row { margin: 8px 0; }
+.restore-row button { width: 100%; }
+.restore-row p { margin: 4px 0 0; }
+/* Kept in the page while empty, so screen readers announce the confirmation. */
+.restore-row p:empty { margin: 0; }
 .pause-row button { width: 100%; }
 
 .annotate {

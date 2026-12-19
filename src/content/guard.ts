@@ -8,6 +8,10 @@
 //    undo their changes and stop quietly instead of throwing every 5 s.
 // 3. A part that keeps failing on an unusual page is switched off after a few
 //    tries, so one odd page cannot fill the console with errors.
+// 4. Demo phase: every action the reader starts (a button, a shortcut, a
+//    message from the popup) runs inside `guarded`. If it throws, the error is
+//    logged here, the page is put back the way it was, and the reader sees one
+//    calm line instead of a half-open card or a stuck overlay.
 
 /** True for documents AdaptLens can adapt: HTML (including text files Chrome shows as HTML) with a body. */
 export function isAdaptableDocument(doc: Document): boolean {
@@ -55,10 +59,109 @@ export function failSafe<A extends unknown[]>(
   };
 }
 
+/** One entry of the in-page error log. */
+export interface LoggedError {
+  at: number;
+  message: string;
+  detail: string;
+}
+
+/** Entries kept per page; older ones are dropped. */
+export const MAX_LOGGED_ERRORS = 50;
+const errorLog: LoggedError[] = [];
+
+/** The errors logged on this page so far, oldest first (for debugging and tests). */
+export function recentErrors(): readonly LoggedError[] {
+  return errorLog;
+}
+
 /**
- * Logs a failed save or message. Silent once the extension is gone: an
- * orphaned script cannot save anything, and the page is being restored anyway.
+ * Logs a failed save, message or action: kept in the page's error log and
+ * written to the console. Silent once the extension is gone: an orphaned
+ * script cannot save anything, and the page is being restored anyway.
  */
 export function reportError(message: string, error: unknown): void {
-  if (extensionAlive()) console.error(`AdaptLens: ${message}`, error);
+  if (!extensionAlive()) return;
+  errorLog.push({ at: Date.now(), message, detail: error instanceof Error ? error.message : String(error) });
+  if (errorLog.length > MAX_LOGGED_ERRORS) errorLog.shift();
+  console.error(`AdaptLens: ${message}`, error);
+}
+
+/** What the reader sees when an action fails: plain, calm, one line. */
+export const CALM_FAILURE = "Couldn't do that on this page.";
+
+/**
+ * Shows CALM_FAILURE on the page. Set by the content script (ui/notice.ts), so
+ * this file stays free of UI code; unit tests leave it as a no-op.
+ */
+export const failureHooks: { tell: (text: string) => void } = { tell: () => undefined };
+
+/**
+ * Wraps one action the reader started. If it throws (or its promise rejects):
+ * 1. the error goes to the error log (reportError),
+ * 2. `restore` runs to put the page back (undo, close the card, stop speech),
+ * 3. the reader is told CALM_FAILURE (unless `quiet`).
+ * A failing `restore` is logged too, never thrown, so one fault cannot cause
+ * another. Returns `undefined` when the action failed.
+ */
+export function guarded<A extends unknown[], R>(
+  label: string,
+  action: (...args: A) => R,
+  restore: () => void = () => undefined,
+  options: { quiet?: boolean } = {},
+): (...args: A) => R | undefined {
+  const fail = (error: unknown) => {
+    reportError(`${label} failed`, error);
+    try {
+      restore();
+    } catch (restoreError) {
+      reportError(`${label}: restoring the page failed`, restoreError);
+    }
+    if (!options.quiet) failureHooks.tell(CALM_FAILURE);
+  };
+  return (...args: A) => {
+    try {
+      const result = action(...args);
+      if (result instanceof Promise) {
+        // Async actions: the same handling when the promise rejects.
+        return result.catch((error: unknown) => {
+          fail(error);
+          return undefined;
+        }) as R;
+      }
+      return result;
+    } catch (error) {
+      fail(error);
+      return undefined;
+    }
+  };
+}
+
+/**
+ * Removes the AdaptLens card (shadow host) that contains `element`. Used as the
+ * restore step of a failing button, so a fault never leaves a half-open card.
+ */
+export function closeCardOf(element: Element): void {
+  const root = element.getRootNode();
+  if (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot && root.host.isConnected) root.host.remove();
+}
+
+/** A click handler that runs inside `guarded` and closes its card if it fails. */
+export function onSafeClick(element: HTMLElement, label: string, onClick: () => void, restore?: () => void): void {
+  element.addEventListener(
+    'click',
+    guarded(`"${label}" button`, onClick, () => {
+      restore?.();
+      closeCardOf(element);
+    }),
+  );
+}
+
+/** Runs `step` and logs instead of throwing. For clean-up code that must go on to the next step. */
+export function safely(label: string, step: () => void): void {
+  try {
+    step();
+  } catch (error) {
+    reportError(label, error);
+  }
 }

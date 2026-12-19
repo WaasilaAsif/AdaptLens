@@ -3,7 +3,7 @@
 // "Is this section hard to read?". A Yes/No answer is stored with the feature
 // vector of that moment, giving the labelled pilot data the classifier (M4) is
 // trained on. Nothing leaves the device; the dashboard exports it as JSON.
-import { reportError } from '../guard';
+import { onSafeClick, reportError } from '../guard';
 import { FEATURE_VERSION } from '../../shared/feature-schema';
 import { addLabel } from '../../shared/storage';
 import type { InterventionId, LabelledSample } from '../../shared/types';
@@ -119,7 +119,7 @@ function button(text: string, className: string, onClick: () => void): HTMLButto
   element.type = 'button';
   element.className = className;
   element.textContent = text;
-  element.addEventListener('click', onClick);
+  onSafeClick(element, text, onClick, close);
   return element;
 }
 

@@ -17,6 +17,7 @@ import {
   setRootFlag,
 } from './dom';
 import { registerFonts, UI_FONT } from './fonts';
+import { onSafeClick } from '../guard';
 
 const KEY = 'focus';
 const HIDE = 'data-adaptlens-hide';
@@ -301,7 +302,8 @@ function startSession(endsAt: number, minutes: number): void {
 </div>`;
   const display = shadow.querySelector<HTMLElement>('.time')!;
   const ring = shadow.querySelector<SVGCircleElement>('.left')!;
-  shadow.querySelector('button')!.addEventListener('click', () => endFocus());
+  // If ending fails, focus mode is still removed from this page (no stuck timer).
+  onSafeClick(shadow.querySelector('button')!, 'Stop focus session', endFocus, () => focusMode.undo());
   const total = Math.max(1, minutes) * 60_000;
 
   const tick = () => {

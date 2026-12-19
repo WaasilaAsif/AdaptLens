@@ -3,6 +3,7 @@
 // root, so page CSS cannot reach it and it cannot affect the page.
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 import { registerFonts, UI_FONT } from '../interventions/fonts';
+import { onSafeClick } from '../guard';
 
 /**
  * Colours shared by every AdaptLens card on a page (chip, toast, labelling
@@ -69,7 +70,8 @@ export function makeButton(text: string, className: string, onClick: () => void,
   button.className = className;
   button.textContent = text;
   if (testId) button.dataset.testid = testId;
-  button.addEventListener('click', onClick);
+  // A failing handler is logged and closes its card (guard.ts), never half-opens it.
+  onSafeClick(button, text, onClick);
   return button;
 }
 

@@ -208,3 +208,29 @@
 
 **Known issues**
 - Sentence-level highlight only; pause restarts the sentence; abbreviation list is English only.
+
+## Demo phase 1 — Inventory and guardrails (2026-12-19)
+
+Feature freeze until the presentation on 22 Dec: fixes, guardrails, design and speed only.
+
+**Done**
+- `docs/demo-readiness.md`: every user-visible feature with entry point, tested status, known failure cases and
+  whether it is in the demo. All features tested solid on the sample pages; nothing flagged off.
+- Feature flags (`src/shared/flags.ts`, storage key `featureFlags`): one switch per feature, checked where each
+  feature runs; hidden Developer section on the dashboard (`#developer`) with **Use the demo profile** and **Turn
+  every feature on**.
+- Fail-safe wrappers (`guarded`, `safely`, `onSafeClick` in `src/content/guard.ts`): errors go to the page's
+  error log, the page is put back, the reader sees "Couldn't do that on this page." (`src/content/ui/notice.ts`).
+- Timeouts and cancellation (`src/shared/async.ts`): read aloud start (3 s, Esc cancels), popup → page replies
+  (3 s), storage writes from popup and dashboard (5 s); reader view declines pages over 60 000 elements.
+- Panic button: popup **Restore this page** and Alt+Shift+Z; checked after every E2E test.
+- Fixes found on the way: "AdaptLens active" now waits for start-up to finish (a selection right after load was
+  missed); the Highlight toolbar no longer comes back after Alt+Shift+Z.
+- Tests: unit 246 (new: `flags`, `guard`, `async`, reader-view size guard); E2E 55 (new `guardrails.spec.ts`,
+  read-aloud cancel test, restore check in every spec's `afterEach`).
+- Patches in `patches/phase1-*.patch`; last-known-good build in `release/demo-stable-phase1/`.
+
+**Known issues**
+- Real sites not re-checked in this phase (no network use); last report 16 Dec.
+- Speech that a voice never starts is not timed out (no reliable "started" signal).
+

@@ -1,5 +1,5 @@
 // Shared E2E helpers: launch Chromium with the built extension and talk to it.
-import { chromium, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { chromium, expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import path from 'node:path';
 
 export const SAMPLES = 'http://127.0.0.1:5500';
@@ -143,4 +143,88 @@ export async function patchSettings(handle: ExtensionHandle, patch: Record<strin
  */
 export async function engineOff(handle: ExtensionHandle): Promise<void> {
   await patchSettings(handle, { automationLevel: 'manual' });
+}
+
+/** Rejects if `promise` takes longer than `ms` (a stopped extension must not hang the clean-up check). */
+function withDeadline<T>(promise: Promise<T>, ms = 3000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms)),
+  ]);
+}
+
+/** Everything AdaptLens can leave on a page: markers, its own elements, drawn highlights, speech. */
+export function leftovers(page: Page) {
+  return page.evaluate(() => ({
+    markers: (document.documentElement.outerHTML.match(/data-adaptlens[\w-]*|<adaptlens-ui/g) ?? []).length,
+    highlights: CSS.highlights.size,
+    speaking: speechSynthesis.speaking,
+  }));
+}
+
+export const NOTHING_LEFT = { markers: 0, highlights: 0, speaking: false };
+
+/**
+ * The panic-button check, run after every E2E test (demo phase): on every web
+ * page still open where AdaptLens runs, "Restore this page" must leave nothing
+ * behind. Pages where it does not run (before consent) answer nothing and are
+ * skipped; if the extension itself is gone (the reload test), so is the check.
+ */
+export async function expectRestoreCleansUp(handle: ExtensionHandle): Promise<void> {
+  for (const page of handle.context.pages()) {
+    if (page.isClosed() || !/^https?:/.test(page.url())) continue;
+    let tabId: number;
+    try {
+      tabId = await withDeadline(tabIdOf(handle, page));
+    } catch {
+      return;
+    }
+    const reply = await withDeadline(
+      handle.worker.evaluate((tabId) => chrome.tabs.sendMessage(tabId, { type: 'RESTORE_PAGE' }).catch(() => null), tabId),
+    ).catch(() => null);
+    if (reply === null) continue;
+    if (!(reply as { ok: boolean }).ok) throw new Error(`Restore this page failed on ${page.url()}`);
+    await expect.poll(() => leftovers(page), { message: `AdaptLens left something on ${page.url()}` }).toEqual(NOTHING_LEFT);
+  }
+}
+
+// Read aloud (M8.5): speech is faked inside AdaptLens's content-script world.
+
+/** Runs an expression in AdaptLens's content-script world (via the DevTools protocol). */
+export async function inExtensionWorld<T>(page: Page, expression: string): Promise<T> {
+  const cdp = await page.context().newCDPSession(page);
+  const contexts: { id: number; origin: string; auxData?: { type?: string } }[] = [];
+  cdp.on('Runtime.executionContextCreated', (event) => contexts.push(event.context));
+  await cdp.send('Runtime.enable');
+  const world = contexts.find((c) => c.auxData?.type === 'isolated' && c.origin.startsWith('chrome-extension://'));
+  if (!world) throw new Error('AdaptLens content-script world not found');
+  const result = await cdp.send('Runtime.evaluate', { expression, contextId: world.id, returnByValue: true, awaitPromise: true });
+  await cdp.detach();
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+  return result.result.value as T;
+}
+
+/**
+ * A fake speechSynthesis: records what would be spoken and lets the test finish
+ * each utterance. `online` voices have localService false and must never be used.
+ */
+export async function fakeSpeech(page: Page, voices: { name: string; lang: string; local: boolean }[]): Promise<void> {
+  await inExtensionWorld(
+    page,
+    `(() => {
+      const voices = ${JSON.stringify(voices)}.map((v, i) => ({ voiceURI: v.name, name: v.name, lang: v.lang, localService: v.local, default: i === 0 }));
+      const state = { spoken: [], current: null };
+      window.__speech = state;
+      window.__finish = () => { const u = state.current; state.current = null; u && u.onend && u.onend(new Event('end')); };
+      class FakeUtterance { constructor(text) { this.text = text; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; this.onend = null; this.onerror = null; } }
+      const synth = {
+        getVoices: () => voices,
+        speak: (u) => { state.spoken.push({ text: u.text, rate: u.rate, pitch: u.pitch, voice: u.voice && u.voice.name }); state.current = u; },
+        cancel: () => { state.current = null; },
+        addEventListener() {}, removeEventListener() {},
+      };
+      Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+      window.SpeechSynthesisUtterance = FakeUtterance;
+    })()`,
+  );
 }

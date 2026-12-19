@@ -818,3 +818,155 @@ selected. The button is only added where the speech API exists. Clicking a
 toolbar button ends in a `mouseup` that bubbles to the page; that used to look
 like the end of a new selection and brought the bar straight back, so
 selection handling now ignores events from inside AdaptLens's own UI.
+
+## Demo phase — guardrails (2026-12-19)
+
+Feature freeze until the presentation on 22 Dec: no new milestones, only
+fixes, guardrails, design and speed. Each change is saved as its own patch in
+`patches/` (git-ignored) so it can be undone alone with `git apply -R`.
+
+### Feature flags (`src/shared/flags.ts`)
+
+- **What.** One on/off switch per user-visible feature (the six adaptations,
+  suggestions and automatic changes, highlights and notes, flag a problem,
+  read aloud, the feature panel, labelling). Stored under `featureFlags` in
+  `chrome.storage.local`.
+- **Why.** A feature that misbehaves on the day can be switched off in one
+  click, without editing code or rebuilding. The **demo profile** turns on only
+  the features that tested solid in `docs/demo-readiness.md`; it is computed
+  from the same status table (`FEATURE_STATUS`), so the doc and the code cannot
+  disagree silently (a unit test checks it).
+- **How it is enforced.** Each feature asks `flagOn(id)` before it runs, at the
+  one place every path goes through: `toggleIntervention` and `syncWithSaved`
+  (so no message or saved setting can apply a switched-off adaptation), the
+  engine (a switched-off adaptation is treated as "already on", so the bandit
+  never picks it, and switched-off suggestions return before deciding),
+  annotations (`render`, the toolbar, Alt+Shift+H, `flagProblem`), read aloud
+  (`readRange`) and the research tools. The popup hides switched-off entries.
+  Changing a flag reaches every open tab through `storage.onChanged`, and a
+  feature switched off is undone at once on the page.
+- **Safe default.** Missing or damaged flags mean "on", so an install without
+  flags behaves exactly as before.
+- **Hidden.** The switches are in a Developer section of the dashboard that
+  only appears when the address ends in `#developer`. It is not a security
+  boundary (anyone can type the address); it only keeps a test tool out of
+  ordinary users' way.
+- **Limit.** Flags switch features off; they do not fix them. A switched-off
+  feature's saved data (highlights, saved adaptations) is kept and comes back
+  when the flag is turned on again.
+
+### Fail-safe wrappers (`src/content/guard.ts`)
+
+- **What.** `guarded(label, action, restore)` wraps every action the reader
+  starts: each popup request (`answer` in `content/index.ts`), every on-page
+  button (`makeButton` and the other button helpers go through
+  `onSafeClick`), the shortcuts (Alt+Shift+H, Alt+Shift+R, Esc handlers), the
+  selection toolbar, note card, flag picker, reader view, focus-timer Stop,
+  suggestion and toast buttons, and read aloud's controls. If the action throws
+  (or its promise rejects):
+  1. the error goes to the page's error log (`recentErrors()`, the newest 50)
+     and the console as `AdaptLens: <label> failed`;
+  2. `restore` puts the page back: `toggleIntervention` undoes an `apply()`
+     that failed half-way; a failing button closes its own card
+     (`closeCardOf`); read aloud stops speech, highlight and card together;
+     reader view falls back to `forceClose`, which removes each trace on its
+     own;
+  3. the reader sees one calm line, "Couldn't do that on this page." (a small
+     card bottom-right, `ui/notice.ts`, polite live region, goes away by itself
+     or on Esc). Requests from the popup show the line in the popup instead.
+- **Clean-up never stops half-way.** `safely(label, step)` runs one clean-up
+  step and logs instead of throwing, so `undoAll`, `deactivate`, the orphan
+  shutdown and `stopReading` always run every step, even if one fails.
+- **Quiet where the reader did nothing.** Automatic changes, starting
+  AdaptLens on a page and the selection toolbar failing are logged and put
+  back without a message: a message the reader did not cause would only worry
+  them.
+- **Limit.** A guard catches errors in AdaptLens's own code. It cannot stop a
+  page's own scripts from undoing or fighting a change (the SPA observer
+  re-applies those), and an error inside the browser's speech engine is only
+  seen when the voice reports it.
+
+### Timeouts and cancellation (`src/shared/async.ts`)
+
+- **What.** `withTimeout(promise, ms, what, signal?)` settles like the promise,
+  or rejects with `TimeoutError` after `ms`, or with `CancelledError` the
+  moment the `AbortSignal` fires. The timer is always cleared. Limits live in
+  one place, `TIMEOUTS`.
+- **Where it is used.**
+  | Work | Limit | On timeout | Cancelled by |
+  |---|---|---|---|
+  | Read aloud: settings + voice list before reading starts | 3 s | "Reading aloud didn't start: the voices took too long to load. Try again." | Esc, Stop, a new read, leaving the page (`stopReading` aborts it) |
+  | Popup → page replies (state, toggles, flag a problem) | 3 s | "The page didn't answer in time. Reload the tab and try again." | closing the popup |
+  | Popup → saving an adaptation | 5 s | "Saving took too long. Please try again." | – |
+  | Dashboard export, reset, delete everything | 5 s | "Export took too long. Please try again." (and the same for the others) | – |
+  | Reader view (Readability) | 2 s budget | see below | – |
+  | On-device AI, first token / total | 8 s / 30 s | – (no AI in this build) | – |
+- **Why cancellation matters as much as the timer.** Without it, an answer
+  that arrives late (the voice list after 1.5 s) would open a card and start
+  speaking after the reader had already pressed Esc. With it, a cancelled load
+  is simply ignored.
+- **Readability is synchronous.** It cannot be interrupted by a timer once
+  started (JavaScript runs it to the end). The guard is up front instead:
+  pages with more than 60 000 elements are declined ("This page is too long
+  for reader view."); a run over 2 s is logged as a warning for tuning. Moving
+  it off the click path (lazy loading, idle time) is Phase 2 work.
+- **Not timed on purpose.** The content script's own start-up reads (saved
+  adaptations, user model, highlights) have no timeout: giving up early would
+  race with an answer that arrives later and starts things on a page we had
+  already given up on. Until they answer, the page simply stays as it was,
+  with no spinner. Speech that the voice never starts is also not timed: the
+  browser gives no reliable "started" signal for every voice.
+- **No AI yet.** The AI limits are recorded for M10 so they are agreed before
+  any model is added; there are no AI calls in this build (feature freeze).
+
+### "AdaptLens active" means ready (start-up race fix)
+
+- **Found by** a one-off E2E failure (annotations: the selection toolbar did
+  not appear) while running the suite for the guardrails.
+- **Cause.** The content script logged "AdaptLens active" as soon as it had
+  *started* starting: saved adaptations, the engine and the selection toolbar
+  were still being set up asynchronously. A selection made in those few
+  milliseconds was missed. Real readers rarely select that fast, but a demo
+  click right after a page loads can.
+- **Fix.** `start()` now awaits the start-up (`activateSafely`) before the log
+  line, so "active" is only said once everything listens. The settings
+  listener is registered before the wait, so no change is missed meanwhile.
+
+### Panic button: "Restore this page" (popup, Alt+Shift+Z)
+
+- **What.** One action that puts the page back the way the site made it, all
+  at once: reading aloud stops (speech, sentence highlight, card), the
+  suggestion, toast, notice, note card, selection toolbar, flag picker,
+  feature panel and labelling question close, highlights are no longer drawn
+  on this page, and every adaptation is undone (reader view and low-vision
+  browser zoom included). Message `RESTORE_PAGE`; `restorePage()` in
+  `content/index.ts`.
+- **Why.** On the day, if anything looks wrong, one key gets a clean page back
+  without reloading or explaining. It also gives readers a simple way out.
+- **Design choices.**
+  - *Each step on its own* (`safely`): a fault in one part cannot leave the
+    others on screen.
+  - *Adaptations switch off everywhere.* Adaptations are shared across tabs
+    (M2 follow-up), so the saved ones are cleared too; otherwise the popup
+    would show them "On" over a clean page, and the next storage change would
+    bring them back. This matches switching each one off in the popup.
+  - *The text selection is cleared* as well: otherwise releasing Shift after
+    Alt+Shift+Z ends a "selection" and the Highlight toolbar pops straight
+    back (found by the E2E test).
+  - *Nothing is deleted.* Highlights stay saved (dashboard; drawn again after a
+    reload or when a new highlight is made), learned preferences stay, the
+    feature panel and labelling settings stay as they were.
+  - *Nothing is learned from it.* The change waiting for its one-minute "kept"
+    verdict is dropped instead of counted as undone, so a panic during a demo
+    does not teach the bandit, and the usual cooldown applies before AdaptLens
+    acts again.
+  - *Shortcut.* Alt+Shift+Z, chosen like the others to avoid Chrome's
+    Alt+Shift+I/T and AdaptLens's A/H/R. It is a page shortcut (listened for
+    from the moment the content script starts), not a browser-wide command,
+    so it works when the page has focus; the popup button works from anywhere.
+- **Tested** after every E2E test: each spec's `afterEach` sends
+  `RESTORE_PAGE` to every page still open and checks that no marker,
+  AdaptLens element, drawn highlight or speech is left
+  (`expectRestoreCleansUp` in `tests/e2e/fixtures.ts`), plus two dedicated
+  tests in `guardrails.spec.ts` with everything switched on at once.
+

@@ -10,6 +10,7 @@ import type { Decision } from '../../intelligence/controller';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 import { registerFonts } from '../interventions/fonts';
 import { TOKENS_CSS } from './ui-kit';
+import { onSafeClick } from '../guard';
 
 const KEY = 'debug-panel';
 
@@ -60,7 +61,7 @@ function build(root: ShadowRoot): void {
   close.type = 'button';
   close.textContent = 'Close';
   close.setAttribute('aria-label', 'Close the AdaptLens debug panel');
-  close.addEventListener('click', () => {
+  onSafeClick(close, 'Close', () => {
     hideDebugPanel();
     void updateSettings({ debugPanel: false });
   });

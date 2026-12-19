@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { extractArticle, sanitise } from '../../src/content/interventions/reader-view';
+import { extractArticle, MAX_READER_ELEMENTS, sanitise } from '../../src/content/interventions/reader-view';
 import { interventions, toggleIntervention, undoAll } from '../../src/content/interventions/registry';
 import { getShadowHost } from '../../src/content/interventions/dom';
 import { loadSample } from './load-sample';
@@ -57,5 +57,17 @@ describe('reader view declines pages that are not articles', () => {
     loadSample('index.html');
     expect(toggleIntervention('reader-view', true)).toEqual({ ok: false, reason: 'No article found on this page.' });
     undoAll();
+  });
+
+  it('declines a page too big to extract quickly, before Readability runs', () => {
+    loadSample('dense-article.html');
+    const filler = document.createElement('div');
+    for (let i = 0; i <= MAX_READER_ELEMENTS; i++) filler.appendChild(document.createElement('i'));
+    document.body.append(filler);
+    expect(toggleIntervention('reader-view', true)).toEqual({ ok: false, reason: 'This page is too long for reader view.' });
+    expect(interventions['reader-view'].isActive()).toBe(false);
+    expect(getShadowHost('reader-view')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-adaptlens-reader')).toBe(false);
+    filler.remove();
   });
 });

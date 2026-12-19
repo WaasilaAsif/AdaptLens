@@ -13,6 +13,7 @@ import { HIGHLIGHT_COLOURS } from '../../shared/types';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../../content/interventions/dom';
 import { registerFonts } from '../../content/interventions/fonts';
 import { BASE_CSS, TOKENS_CSS } from '../../content/ui/ui-kit';
+import { onSafeClick } from '../../content/guard';
 
 const BAR = 'selection-toolbar';
 const CARD = 'note-card';
@@ -75,7 +76,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
     button.dataset.testid = testId;
     // Keep the page's selection: no focus change on mouse down.
     button.addEventListener('mousedown', (event) => event.preventDefault());
-    button.addEventListener('click', () => {
+    onSafeClick(button, text, () => {
       hideToolbar();
       action();
     });
@@ -150,7 +151,7 @@ export function showNoteCard(highlight: PageHighlight, handlers: NoteCardHandler
     swatch.style.background = COLOUR_SWATCH[option];
     swatch.setAttribute('aria-label', option);
     swatch.setAttribute('aria-pressed', String(option === colour));
-    swatch.addEventListener('click', () => {
+    onSafeClick(swatch, `${option} colour`, () => {
       colour = option;
       for (const other of colours.querySelectorAll('.swatch')) other.setAttribute('aria-pressed', String(other === swatch));
     });
@@ -187,7 +188,7 @@ function button(text: string, className: string, testId: string, onClick: () => 
   element.className = className;
   element.textContent = text;
   element.dataset.testid = testId;
-  element.addEventListener('click', onClick);
+  onSafeClick(element, text, onClick, hideNoteCard);
   return element;
 }
 

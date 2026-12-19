@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { buildLabelExport, exportFileName, summariseLabels } from '../shared/labels';
 import { FLAG_ISSUE_TEXT, INTERVENTION_LABELS, PROFILE_PRESETS, type ProfilePresetName } from '../shared/defaults';
-import { getAnnotations, onAnnotationsChanged, updateAnnotations } from '../shared/storage';
+import { getAnnotations, getFlags, onAnnotationsChanged, onFlagsChanged, setFlags, updateAnnotations } from '../shared/storage';
+import { isTimeout, TIMEOUTS, withTimeout } from '../shared/async';
+import { ALL_ON, DEMO_PROFILE, FEATURE_STATUS, FLAG_IDS, FLAG_TEXT, type FeatureFlags } from '../shared/flags';
 import type { Annotations, PageHighlight } from '../shared/types';
 import {
   clearAll,
@@ -43,6 +45,7 @@ import { TraitsForm } from '../onboarding/TraitsForm';
 export function Dashboard() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [model, setModel] = useState<StoredUserModel | null>(null);
+  const developer = useDeveloperSection();
 
   useEffect(() => {
     void getSettings().then(setSettings);
@@ -96,8 +99,106 @@ export function Dashboard() {
       <Flags />
       <LabelledData />
       <YourData />
+      {developer && <Developer />}
     </main>
     </div>
+  );
+}
+
+/**
+ * The Developer section is hidden: it shows only when the dashboard is opened
+ * as dashboard#developer (or the address gets #developer later). Once shown it
+ * stays for this visit, so the section links can be used.
+ */
+function useDeveloperSection(): boolean {
+  const [shown, setShown] = useState(() => location.hash === '#developer');
+  useEffect(() => {
+    const check = () => {
+      if (location.hash === '#developer') setShown(true);
+    };
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
+  return shown;
+}
+
+const STATUS_TEXT = { solid: 'Solid', flaky: 'Flaky', broken: 'Broken' } as const;
+
+const sameFlags = (a: FeatureFlags, b: FeatureFlags) => FLAG_IDS.every((id) => a[id] === b[id]);
+
+/** Feature switches for the demo phase (shared/flags.ts, docs/demo-readiness.md). */
+function Developer() {
+  const [flags, setFlagsState] = useState<FeatureFlags | null>(null);
+  useEffect(() => {
+    void getFlags().then(setFlagsState);
+    return onFlagsChanged(setFlagsState);
+  }, []);
+  const change = (next: FeatureFlags) => {
+    setFlagsState(next);
+    void setFlags(next);
+  };
+
+  return (
+    <section aria-labelledby="developer-heading" data-testid="developer">
+      <h2 id="developer-heading">Developer</h2>
+      <p className="muted">
+        Feature switches for the demo. A feature that is switched off does not run on any page and its buttons are
+        hidden; its saved data is kept. Status is from the demo-readiness check (docs/demo-readiness.md).
+      </p>
+      {flags !== null && (
+        <>
+          <p data-testid="flag-profile" role="status">
+            {sameFlags(flags, DEMO_PROFILE) && sameFlags(flags, ALL_ON)
+              ? 'Every feature is on. This is also the demo profile: every feature tested solid.'
+              : sameFlags(flags, DEMO_PROFILE)
+                ? 'Demo profile: only features that tested solid are on.'
+                : sameFlags(flags, ALL_ON)
+                  ? 'Every feature is on.'
+                  : 'Custom: some features are switched off.'}
+          </p>
+          <div className="actions">
+            <button type="button" data-testid="demo-profile" onClick={() => change(DEMO_PROFILE)}>
+              Use the demo profile
+            </button>
+            <button type="button" className="secondary" data-testid="all-flags-on" onClick={() => change(ALL_ON)}>
+              Turn every feature on
+            </button>
+          </div>
+          <table data-testid="flag-table">
+            <thead>
+              <tr>
+                <th scope="col">On</th>
+                <th scope="col">Feature</th>
+                <th scope="col">Tested</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FLAG_IDS.map((id) => (
+                <tr key={id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      id={`flag-${id}`}
+                      data-testid={`flag-${id}`}
+                      checked={flags[id]}
+                      onChange={(event) => change({ ...flags, [id]: event.target.checked })}
+                    />
+                  </td>
+                  <td>
+                    <label htmlFor={`flag-${id}`}>
+                      <strong>{FLAG_TEXT[id].name}</strong>
+                    </label>
+                    <br />
+                    <span className="muted hint">{FLAG_TEXT[id].what}</span>
+                  </td>
+                  <td>{STATUS_TEXT[FEATURE_STATUS[id]]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -447,6 +548,15 @@ function Flags() {
 function YourData() {
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
   const [status, setStatus] = useState('');
+  /** Storage work with a time limit: a plain line instead of waiting for ever. */
+  const run = <T,>(work: Promise<T>, what: string, then: (value: T) => void) => {
+    withTimeout(work, TIMEOUTS.storageMs, what)
+      .then(then)
+      .catch((error: unknown) => {
+        console.warn('AdaptLens dashboard:', error);
+        setStatus(isTimeout(error) ? `${what} took too long. Please try again.` : `${what} did not work. Please try again.`);
+      });
+  };
 
   return (
     <section aria-labelledby="data-heading" data-testid="your-data">
@@ -470,7 +580,7 @@ function YourData() {
           type="button"
           data-testid="export-all"
           onClick={() =>
-            void exportAllData().then((data) => {
+            run(exportAllData(), 'Export', (data) => {
               downloadJson(`adaptlens-data-${data.exportedAt.slice(0, 10)}.json`, data);
               setStatus('Exported all your data.');
             })
@@ -500,9 +610,9 @@ function YourData() {
               const action = confirm;
               setConfirm(null);
               if (action === 'reset') {
-                void resetLearning().then(() => setStatus('AdaptLens forgot what it learned.'));
+                run(resetLearning(), 'Reset', () => setStatus('AdaptLens forgot what it learned.'));
               } else {
-                void clearAll().then(() => {
+                run(clearAll(), 'Delete everything', () => {
                   location.href = chrome.runtime.getURL('src/onboarding/index.html');
                 });
               }

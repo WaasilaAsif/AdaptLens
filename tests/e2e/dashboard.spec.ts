@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   engineOff,
   expectNoExtensionErrors,
   extensionPage,
@@ -27,7 +28,11 @@ test.afterAll(async () => {
   await handle?.context.close();
 });
 
-test.afterEach(() => expectNoExtensionErrors(handle));
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
+  expectNoExtensionErrors(handle);
+});
 
 const stored = <T,>(key: string) =>
   handle.worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? null, key) as Promise<T | null>;

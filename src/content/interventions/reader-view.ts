@@ -14,6 +14,8 @@ import {
   setRootFlag,
 } from './dom';
 import { registerFonts } from './fonts';
+import { guarded, onSafeClick, safely } from '../guard';
+import { TIMEOUTS } from '../../shared/async';
 
 const KEY = 'reader';
 const HOST = 'reader-view';
@@ -57,6 +59,15 @@ let previousFocus: Element | null = null;
  */
 export const readerHooks: { onReadAloud: ((article: Element) => void) | null } = { onReadAloud: null };
 let listeners: AbortController | null = null;
+
+/**
+ * Readability runs synchronously, so it cannot be stopped by a timer once it
+ * has started. Pages with more elements than this are declined up front: the
+ * slowest measured real site took 414 ms (Wikipedia, docs/breakage-report.md),
+ * and a page this size is far beyond any of them. A run over
+ * TIMEOUTS.readabilityMs is logged as a warning for tuning.
+ */
+export const MAX_READER_ELEMENTS = 60_000;
 
 /** Runs Readability on a copy of the document. Exported for unit tests. */
 export function extractArticle(doc: Document): Article | null {
@@ -147,11 +158,26 @@ function buildDialog(shadow: ShadowRoot, article: Article): void {
   if (article.byline) byline.textContent = article.byline;
   else byline.remove();
   shadow.querySelector('.content')!.append(sanitise(article.content));
-  shadow.querySelector('.close')!.addEventListener('click', closeReader);
+  onSafeClick(shadow.querySelector<HTMLElement>('.close')!, 'Close reader view', closeReader, forceClose);
   const read = shadow.querySelector<HTMLButtonElement>('.read')!;
   const onReadAloud = readerHooks.onReadAloud;
   if (onReadAloud === null) read.remove();
-  else read.addEventListener('click', () => onReadAloud(shadow.querySelector('article')!));
+  else onSafeClick(read, 'Read aloud', () => onReadAloud(shadow.querySelector('article')!), () => undefined);
+}
+
+/**
+ * Last resort when closing failed: removes every trace step by step, each step
+ * on its own, so the page is never left behind a stuck overlay.
+ */
+function forceClose(): void {
+  safely('reader view: stop listening', () => {
+    listeners?.abort();
+    listeners = null;
+  });
+  safely('reader view: remove the dialog', () => removeShadowHost(HOST));
+  safely('reader view: remove its style', () => removeStyle(KEY));
+  safely('reader view: clear its flag', () => clearRootFlag(KEY));
+  safely('reader view: tell the content script', () => notifyInterventionsChanged('reader-view'));
 }
 
 /** Closes from inside the dialog (button or Escape) and tells the content script. */
@@ -168,7 +194,14 @@ export const readerView: Intervention<NoOptions> = {
 
   apply() {
     if (getShadowHost(HOST) !== null) return { ok: true };
+    if (document.getElementsByTagName('*').length > MAX_READER_ELEMENTS) {
+      return { ok: false, reason: 'This page is too long for reader view.' };
+    }
+    const started = performance.now();
     const article = extractArticle(document);
+    const took = performance.now() - started;
+    // Over budget is noted for tuning (docs/perf.md), not treated as an error: the work is already done.
+    if (took > TIMEOUTS.readabilityMs) console.warn(`AdaptLens reader view: extraction took ${Math.round(took)} ms`);
     if (article === null) return { ok: false, reason: 'No article found on this page.' };
 
     registerFonts();
@@ -179,7 +212,7 @@ export const readerView: Intervention<NoOptions> = {
     const shadow = ensureShadowRoot(HOST);
     buildDialog(shadow, article);
     listeners = new AbortController();
-    shadow.addEventListener('keydown', (event) => onKeyDown(event as KeyboardEvent, shadow), {
+    shadow.addEventListener('keydown', guarded('reader view keys', (event: Event) => onKeyDown(event as KeyboardEvent, shadow), forceClose), {
       signal: listeners.signal,
     });
     shadow.querySelector<HTMLElement>('.dialog')!.focus();

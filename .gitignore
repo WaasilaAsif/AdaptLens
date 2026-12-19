@@ -8,3 +8,6 @@ ml/data/pilot/
 __pycache__/
 *.pyc
 .venv/
+# Demo phase (Dec 2026): reversible patches and last-known-good builds stay local.
+patches/
+release/

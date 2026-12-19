@@ -9,6 +9,7 @@
 // It also runs as part of `npm run test:e2e` (sample pages only).
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   engineOff,
   giveConsent,
@@ -50,6 +51,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await handle?.context.close();
+});
+
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
 });
 
 const outerHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
