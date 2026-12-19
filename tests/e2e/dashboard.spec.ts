@@ -212,3 +212,25 @@ test('About credits WordNet and links its licence inside the extension', async (
   expect(licence).toContain('WordNet 3.1 Copyright 2011 by Princeton University');
   await dashboard.close();
 });
+
+test('the side menu marks the section on screen: it follows scrolling and clicks', async () => {
+  const dashboard = await handle.context.newPage();
+  await dashboard.goto(extensionPage(handle.extensionId, 'dashboard'));
+  await dashboard.setViewportSize({ width: 1280, height: 800 });
+  const nav = dashboard.getByTestId('section-nav');
+  const current = nav.locator('a[aria-current="location"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveText('Reading needs');
+
+  await nav.getByRole('link', { name: 'Paused sites' }).click();
+  await expect(current).toHaveText('Paused sites');
+
+  await dashboard.locator('#highlights-heading').evaluate((heading) => window.scrollTo(0, heading.getBoundingClientRect().top + window.scrollY - 40));
+  await expect(current).toHaveText('Highlights and notes');
+
+  await dashboard.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(current).toHaveText('About');
+  await expect(current).toHaveCSS('font-weight', '700');
+  await expect(nav.locator('a[aria-current]')).toHaveCount(1);
+  await dashboard.close();
+});

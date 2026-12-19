@@ -398,7 +398,7 @@ test('answers stop at the depth\'s word cap (Normal: 80 words) and the model is 
   expect(await handle.worker.evaluate(() => (globalThis as unknown as { __stopped: boolean }).__stopped)).toBe(true);
   await page.close();
   await handle.worker.evaluate(async () => {
-    const { userModel } = await chrome.storage.local.get('userModel');
+    const { userModel } = (await chrome.storage.local.get('userModel')) as { userModel: Record<string, unknown> };
     await chrome.storage.local.set({ userModel: { ...userModel, explainDepth: {} } });
   });
 });

@@ -66,16 +66,7 @@ export function Dashboard() {
 
   return (
     <div className="dashboard-layout">
-    <nav className="toc" aria-label="Dashboard sections">
-      <p className="brand">AdaptLens</p>
-      <ul>
-        {DASHBOARD_SECTIONS.map(([id, text]) => (
-          <li key={id}>
-            <a href={`#${id}`}>{text}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <SectionNav />
     <main className="dashboard">
       <h1>Your dashboard</h1>
       <p className="muted">
@@ -216,6 +207,58 @@ function Developer() {
         </>
       )}
     </section>
+  );
+}
+
+/** How far below the top of the window a heading counts as "reached". */
+const SECTION_REACHED_PX = 120;
+
+/** The section the reader is in: the last heading at or above the reading line (the last one at the bottom of the page). */
+function currentSection(): string | null {
+  const present = DASHBOARD_SECTIONS.map(([id]) => document.getElementById(id)).filter((heading): heading is HTMLElement => heading !== null);
+  if (present.length === 0) return null;
+  const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  if (atBottom) return present[present.length - 1]!.id;
+  let current = present[0]!.id;
+  for (const heading of present) if (heading.getBoundingClientRect().top <= SECTION_REACHED_PX) current = heading.id;
+  return current;
+}
+
+/** The side menu. The link of the section on screen is marked (aria-current), and follows scrolling. */
+function SectionNav() {
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setCurrent(currentSection()));
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    // Sections that load later (or change height) move the headings.
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <nav className="toc" aria-label="Dashboard sections" data-testid="section-nav">
+      <p className="brand">AdaptLens</p>
+      <ul>
+        {DASHBOARD_SECTIONS.map(([id, text]) => (
+          <li key={id}>
+            <a href={`#${id}`} aria-current={current === id ? 'location' : undefined} onClick={() => setCurrent(id)}>
+              {text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -726,9 +769,10 @@ function YourData() {
       <h2 id="data-heading">Your data</h2>
       <ul className="muted">
         <li>
-          <strong>Export</strong> saves everything AdaptLens keeps (settings, reading needs, what it learned, the
-          activity log, labelled answers, recent actions and the phrases you confirmed in the command box) as one JSON
-          file.
+          <strong>Export</strong> saves everything AdaptLens keeps as one JSON file: your settings and reading needs,
+          the adaptations that are on, what it learned, the activity log, highlights and notes, flagged problems,
+          study tasks and reading positions, the theme, read-aloud settings, feature switches, labelled examples, and
+          recent actions and the phrases you confirmed in the command box.
         </li>
         <li>
           <strong>Reset what AdaptLens learned</strong> forgets kept/undone counts (including what each typed request

@@ -13,7 +13,7 @@ import {
   sanitiseCommands,
 } from '../../src/shared/storage';
 import { COMMANDS, exactCommand, INTENT_TEXT, listCommands } from '../../src/features/commands/actions';
-import { INTENT_NAMES, INTERVENTION_IDS, type StoredUserModel } from '../../src/shared/types';
+import { INTENT_NAMES, INTERVENTION_IDS, type CommandMemory, type StoredUserModel } from '../../src/shared/types';
 import { requestedText } from '../../src/intelligence/explain';
 
 const empty = (): StoredUserModel => ({ version: 2, traits: [], preferences: {}, blocked: {}, options: {} });
@@ -166,7 +166,7 @@ describe('command box actions', () => {
 
 describe('what the command box stores', () => {
   it('remembers recent actions, most recent first, without repeats, capped', () => {
-    let memory = { recent: [] as string[], examples: [] };
+    let memory: CommandMemory = { recent: [], examples: [] };
     for (const id of ['a', 'b', 'c', 'a', 'd', 'e', 'f']) memory = rememberCommand(memory, id);
     expect(memory.recent).toEqual(['f', 'e', 'd', 'a', 'c'].slice(0, MAX_RECENT_COMMANDS));
   });
