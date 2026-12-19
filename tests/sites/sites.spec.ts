@@ -13,7 +13,7 @@
 // investigate, not proof of a bug.
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { engineOff, giveConsent, launchExtension, tabIdOf, type ExtensionHandle } from '../e2e/fixtures';
+import { engineOff, giveConsent, launchExtension, tabIdOf, type ExtensionHandle, adaptationMarkers, pageHtml } from '../e2e/fixtures';
 
 interface Site {
   name: string;
@@ -111,10 +111,11 @@ const widestOverflow = (page: Page) =>
     return worst ? `${worst.name} (${worst.right} px)` : 'unknown element';
   });
 
-const outerHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
+// The hard-parts rail (no adaptation) is left out; every other AdaptLens host still counts (fixtures.ts).
+const outerHtml = pageHtml;
 
 const markersLeft = (page: Page) =>
-  page.evaluate(() => (document.documentElement.outerHTML.match(/data-adaptlens[\w-]*|<adaptlens-ui/g) ?? []).length);
+  adaptationMarkers(page);
 
 const readerTextLength = (page: Page) =>
   page.evaluate(

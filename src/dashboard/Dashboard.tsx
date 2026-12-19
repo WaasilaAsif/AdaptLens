@@ -38,6 +38,7 @@ import { ADAPTATION_NAMES, CATEGORY_NAMES } from '../intelligence/explain';
 import { contextKey, forgetOptions, preferenceScore, unblockAdaptation } from '../intelligence/user-model';
 import { AutomationControl } from '../popup/AutomationControl';
 import { TraitsForm } from '../onboarding/TraitsForm';
+import { aiStatusText, checkOnDeviceAi, startModelDownload, type AiStatus } from '../shared/on-device-ai';
 
 // The dashboard (M6): everything AdaptLens knows and did, and the controls to
 // change, reset, export or delete it. Nothing here leaves the device; export
@@ -98,6 +99,7 @@ export function Dashboard() {
       <Highlights />
       <Flags />
       <LabelledData />
+      <OnDeviceAi />
       <YourData />
       {developer && <Developer />}
     </main>
@@ -214,6 +216,7 @@ const DASHBOARD_SECTIONS: [string, string][] = [
   ['highlights-heading', 'Highlights and notes'],
   ['flags-heading', 'Flagged problems'],
   ['labels-heading', 'Labelled data'],
+  ['ai-heading', 'On-device AI'],
   ['data-heading', 'Your data'],
 ];
 
@@ -540,6 +543,55 @@ function Flags() {
           </ul>
         </div>
       ))}
+    </section>
+  );
+}
+
+/**
+ * Feature B step 0: whether Chrome's on-device model (Gemini Nano) can run
+ * here. Asked once when the dashboard opens; nothing leaves the device. If the
+ * model can be downloaded, one button starts Chrome's own one-time download
+ * (Chrome only allows that from a click).
+ */
+function OnDeviceAi() {
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    void checkOnDeviceAi().then(setStatus);
+  }, []);
+
+  const download = () => {
+    setProgress(0);
+    setNote('');
+    startModelDownload((loaded) => setProgress(loaded))
+      .then(() => checkOnDeviceAi().then(setStatus))
+      .catch((error: unknown) => setNote(`The download did not start: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => setProgress(null));
+  };
+
+  return (
+    <section aria-labelledby="ai-heading" data-testid="on-device-ai">
+      <h2 id="ai-heading">On-device AI</h2>
+      <p className="muted">
+        "Explain more" uses Gemini Nano, the model built into Chrome. It runs on this device, so the text you select is
+        never sent anywhere.
+      </p>
+      <p data-testid="ai-status" data-state={status?.kind ?? 'checking'}>
+        <strong>Status: </strong>
+        {status === null ? 'Checking…' : aiStatusText(status)}
+      </p>
+      {status?.kind === 'downloadable' && progress === null && (
+        <div className="actions">
+          <button type="button" data-testid="ai-download" onClick={download}>
+            Download the model
+          </button>
+        </div>
+      )}
+      <p role="status" aria-live="polite" data-testid="ai-progress">
+        {progress !== null ? `Downloading: ${Math.round(progress * 100)} %` : note}
+      </p>
     </section>
   );
 }

@@ -20,7 +20,7 @@ import type {
 import { chooseArm, type ArmChoice, type Random } from '../intelligence/bandit';
 import { shippedClassifier, topContributors } from '../intelligence/classifier';
 import { decide, type Decision } from '../intelligence/controller';
-import { acceptedText, appliedText, becauseText, CATEGORY_NAMES, suggestionText } from '../intelligence/explain';
+import { acceptedText, aheadText, appliedText, becauseText, CATEGORY_NAMES, suggestionText } from '../intelligence/explain';
 import { defaultProfileFor } from '../intelligence/rules';
 import { blockAdaptation, recordOutcome } from '../intelligence/user-model';
 import { interventions, activeIds, applyLocally, toggleIntervention } from './interventions/registry';
@@ -54,6 +54,8 @@ export interface EngineHooks {
   /** Called after AdaptLens changed the page (badge, SPA observer). */
   afterChange: () => void;
   random?: Random;
+  /** The nearest unread hard section just ahead (hard-parts map), if any. */
+  hardAhead?: () => { score: number; why: string } | null;
 }
 
 let hooks: EngineHooks | null = null;
@@ -262,6 +264,7 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
   const bucket: ActingBucket = prediction.struggle.bucket === 'struggling' ? 'struggling' : 'maybe';
   const choice = chooseArm(model, { category, bucket, active: [...activeIds(), ...flaggedOffIds()] }, hooks.random ?? random);
   const now = Date.now();
+  const ahead = hooks.hardAhead?.() ?? null;
   const decision = decide({
     level,
     paused: false, // a paused site never runs the engine
@@ -278,6 +281,7 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
       lastWasRejected,
       actionsThisPage,
     },
+    hardAhead: ahead,
   });
   lastDecision = decision;
   if (decision.kind === 'wait') return decision;
@@ -286,7 +290,10 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
   lastWasRejected = false;
   actionsThisPage += 1;
   const { basedOnPage } = decision;
-  const because = becauseText(vector && !basedOnPage ? topContributors(shippedClassifier(), vector.raw) : [], basedOnPage);
+  const because =
+    decision.basis === 'ahead' && ahead
+      ? aheadText(ahead.why)
+      : becauseText(vector && !basedOnPage ? topContributors(shippedClassifier(), vector.raw) : [], basedOnPage);
   const picked = decision.choice;
 
   if (decision.kind === 'apply') {

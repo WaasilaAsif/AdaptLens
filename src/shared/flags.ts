@@ -27,7 +27,9 @@ export type FlagId =
   /** The research feature panel (M3). */
   | 'feature-panel'
   /** Labelling mode's "Is this section hard to read?" question (M3). */
-  | 'labelling';
+  | 'labelling'
+  /** Feature A: the hard-parts map at the right edge, and early suggestions before a hard part. */
+  | 'hard-parts';
 
 export const FLAG_IDS: readonly FlagId[] = [
   'reading-profile',
@@ -42,6 +44,7 @@ export const FLAG_IDS: readonly FlagId[] = [
   'read-aloud',
   'feature-panel',
   'labelling',
+  'hard-parts',
 ];
 
 export type FeatureFlags = Record<FlagId, boolean>;
@@ -69,6 +72,7 @@ export const FEATURE_STATUS: Record<FlagId, FeatureStatus> = {
   'read-aloud': 'solid',
   'feature-panel': 'solid',
   labelling: 'solid',
+  'hard-parts': 'solid',
 };
 
 /** The demo profile: only features that tested solid are on. */
@@ -90,6 +94,7 @@ export const FLAG_TEXT: Record<FlagId, { name: string; what: string }> = {
   'read-aloud': { name: 'Read aloud', what: 'Toolbar button, Alt+Shift+R and reader view button.' },
   'feature-panel': { name: 'Feature panel', what: 'Research panel with live numbers (popup, Research tools).' },
   labelling: { name: 'Labelling mode', what: 'The "Is this section hard to read?" question.' },
+  'hard-parts': { name: 'Hard-parts map', what: 'Marks at the right edge where the page gets hard; early suggestions.' },
 };
 
 /** Missing or non-boolean entries become "on"; unknown keys are dropped. */

@@ -61,6 +61,33 @@ right window click once in the text, then wait.
 clutter. It decided this page looks hard and *offered* help. It didn't take
 over, and it didn't steal the keyboard focus. Nothing left the computer."
 
+### Scene 1b — The hard-parts map: where the page gets hard, before you get there
+
+**Load:** http://localhost:5500/dense-article.html in both (right window: from
+scene 1, after Undo or Alt+Shift+Z), then
+http://localhost:5500/long-article.html in both.
+
+| Without | With AdaptLens |
+|---|---|
+| The reader only finds out a paragraph is hard once they are stuck in it. | Three thin, pale violet marks at the right edge (they widen when you point at them). Hover one: a small card says "Hard part 2 of 3" and "Long sentences and long words". Click it: the page jumps there and the paragraph is tinted for a moment. |
+| — | On the long guide, the marks sit only beside the dense, technical paragraphs; the plain sections have none. Stay on one part for about 10 s: its mark turns grey (read). |
+| — | Keyboard: Tab from the top of the page lands on the first mark; Enter jumps there. |
+
+**Say:** "AdaptLens scores every paragraph from sentence length, word length
+and how tightly the text is packed, the same measures it uses for the whole
+page, and marks the hardest parts of *this* page. It's a map, so you can plan:
+skip ahead, or slow down when you get there. Every mark says why the part is
+hard, and screen-reader users get the same list as buttons."
+
+**If this fails:** no rail on the dense article after 3 s → press Alt+Shift+Z
+and reload the tab (Restore hides the rail until a reload). Still nothing →
+dashboard `#developer`: is **Hard-parts map** ticked? If not, skip the scene.
+
+**Optional, needs about 40 s:** on the long guide with **Suggest changes** and
+a fresh learned model, wait at the top: the suggestion card says "Why: A hard
+part is coming up (…)". "AdaptLens can offer help *before* you reach the hard
+part, but only ever as a suggestion, never by itself."
+
 ### Scene 2 — Undo is learned
 
 **Continue in the right window** from scene 1.
@@ -187,18 +214,19 @@ AdaptLens; reading time, comprehension, NASA-TLX, SUS). Present the table as
 
 ---
 
-## 4. A 7-minute demo script
+## 4. An 8-minute demo script
 
 | Time | Scene | What happens on screen |
 |---|---|---|
 | 0:00–0:45 | Problem | Left window: the dense article and the cluttered page. "Reading here is hard work, and the right help differs from person to person." |
 | 0:45–2:00 | Scene 1 | Right window: AdaptLens suggests, says why, and applies on Turn on. Purple badge. |
 | 2:00–2:40 | Scene 2 | Undo; the dashboard shows what was learned. |
-| 2:40–3:40 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia. |
-| 3:40–5:00 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
-| 5:00–5:40 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
-| 5:40–6:30 | Scene 9 | Pause (grey II), Network tab empty, export file. |
-| 6:30–7:00 | Close | Comparison table; what's next (M8–M13: annotations, audit dashboard, on-device AI). |
+| 2:40–3:30 | Scene 1b | Hard-parts map: hover a mark for the reason, click to jump; long guide shows marks only at the dense parts. |
+| 3:30–4:30 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia. |
+| 4:30–5:50 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
+| 5:50–6:30 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
+| 6:30–7:20 | Scene 9 | Pause (grey II), Network tab empty, export file. |
+| 7:20–7:50 | Close | Comparison table; what's next (M8–M13: annotations, audit dashboard, on-device AI). |
 
 Rehearse scene 7 twice beforehand: it depends on scrolling back clearly
 (End/Home in a narrow window works reliably).
@@ -219,6 +247,7 @@ Take each pair at the same window size and scroll position. Save them in
 | `05-mdn-before.png`, `05-mdn-lowvision.png` | MDN `<p>` page | Low-vision mode, Tab focus on a link |
 | `06-bbc-before.png`, `06-bbc-reader.png` | BBC article | Reader view open |
 | `07-auto-toast.png` | Dense article (narrow) | Automatic change toast + feature panel showing "struggling" |
+| `01b-dense-hardparts.png`, `01b-dense-hardparts-hover.png`, `01b-long-hardparts.png` | Dense article; long guide | Rail with 3 marks; hover card on mark 2; long guide with one mark turned grey (read) |
 | `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal (now with **Restore this page** above Pause); then with "Last change by AdaptLens" |
 | `09-badges.png` | Toolbar | Blue "1", purple "1", grey "II" (three crops) |
 | `10-dashboard-learned.png`, `10-dashboard-activity.png` | Dashboard | Learned table; activity log |

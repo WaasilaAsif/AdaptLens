@@ -13,6 +13,7 @@ import {
   SAMPLES,
   tabIdOf,
   type ExtensionHandle,
+  adaptationMarkers,
 } from './fixtures';
 
 let handle: ExtensionHandle;
@@ -36,8 +37,8 @@ test.afterEach(async () => {
 });
 
 const zoomOf = (page: Page) => page.evaluate(() => Math.round(window.devicePixelRatio * 100) / 100);
-const markers = (page: Page) =>
-  page.evaluate(() => (document.documentElement.outerHTML.match(/data-adaptlens[\w-]*|<adaptlens-ui/g) ?? []).length);
+// Leaves out only the hard-parts rail (fixtures.ts PAGE_UI_HOSTS): it is no adaptation.
+const markers = adaptationMarkers;
 
 async function toggle(page: Page, id: string, on: boolean, options?: Record<string, unknown>) {
   const tabId = await tabIdOf(handle, page);

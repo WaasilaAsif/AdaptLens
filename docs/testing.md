@@ -1,4 +1,4 @@
-# AdaptLens — manual test script (M1–M8.5 and demo phase)
+# AdaptLens — manual test script (M1–M8.5, demo phase, feature A)
 
 One script, run **top to bottom, in order**. Each phase leaves the extension in
 a known state that the next phase relies on, so don't skip around. If you must
@@ -25,6 +25,8 @@ write a short note under the table, e.g. `5.3 F: badge stayed blue`.
 | **Tab key**, **Shift+Tab** | The **Tab** key on the keyboard (above Caps Lock) moves the keyboard focus to the next button or link; **Shift+Tab** goes back. The focused item gets a thick violet or coloured outline (the "focus ring"). These steps check that people who can't use a mouse can still use AdaptLens. |
 | **Esc** | The Escape key, top-left of the keyboard. Closes AdaptLens cards and dialogs. |
 | **Screen reader** / "announced" | Narrator, built into Windows: **Ctrl+Win+Enter** turns it on and off. "Announced" means Narrator **speaks it out loud** (nothing appears in a terminal or console). Turn your sound on. If you can't use sound, skip these rows and write "no sound". |
+| **Rail** | The slim strip at the right edge of the page, just left of the scroll bar, where the hard-parts map draws its violet marks (feature A). |
+| **Hover** | Rest the mouse pointer on something without clicking. |
 | **Console check** | F12 → Console, paste `document.querySelector('[data-adaptlens-style], adaptlens-ui')` → Enter. `null` means AdaptLens left nothing on the page. |
 
 Times: the whole script takes about **2.5–3 hours**. Phases 1–5 ≈ 60 min,
@@ -694,6 +696,49 @@ its card, speech stops). By hand, check the messages people can meet:
 
 
 
+## Phase A — Hard-parts map (feature A) — 10 min
+
+Uses a fresh build (`npm run build`, reload AdaptLens on `chrome://extensions`),
+`npm run samples` running, automation **Only when I ask**, nothing on, feature
+panel off. Browser window about 1100 × 750 (not full screen on a large
+monitor, so the pages scroll).
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| A.1 | Open the dense article. Wait 2 seconds. | At the right edge, just left of the scroll bar, there are **3 thin, pale violet lines** (marks). The ends of the text lines beside them are still readable. Nothing else on the page changed. | [ ] | [ ] |
+| A.2 | Hover the second mark. | The mark gets wider and full violet. A small card appears to its left: "Hard part 2 of 3" and the reason, e.g. "Long sentences and long words". Moving the pointer away hides the card and the mark goes thin again. | [ ] | [ ] |
+| A.2a | Double-click the last word of a text line right beside a mark, in the gap between two marks. | The word is selected as usual: the rail does not get in the way of the page. | [ ] | [ ] |
+| A.3 | Scroll to the top. Click the **third** mark. | The page scrolls so that paragraph sits near the top of the window; it is tinted light violet for about a second and a half, then the tint goes. | [ ] | [ ] |
+| A.4 | Keyboard only: click once on the page's empty margin, press **Ctrl+Home**, then **Tab**. | The first mark widens, gets a violet focus ring and its card shows the reason. **Tab** again moves to the second mark. **Esc** hides the card; the focus ring stays. | [ ] | [ ] |
+| A.5 | With the second mark focused, press **Enter**. | The page scrolls to that part. The focus ring stays on the mark, so **Tab** goes straight to the next one. | [ ] | [ ] |
+| A.6 | Narrator on (Ctrl+Win+Enter). Tab to a mark, press Enter. Narrator off. | Narrator says something like "Hard part 1 of 3: long sentences and long words. Go to it, button", and after Enter "Moved to hard part 1 of 3…". | [ ] | [ ] |
+| A.7 | Open http://localhost:5500/long-article.html (the long guide). | Several marks along the rail, spread over the page; the plain sections have none. | [ ] | [ ] |
+| A.8 | Click the first mark and leave the page still for about 10 seconds. | That mark turns **grey** (read). The others stay violet. Hovering the grey one still shows its reason. | [ ] | [ ] |
+| A.9 | Popup → Research tools → **Show the feature panel on pages** on. | The panel (top right) has a **Hard parts** list with the same parts. Clicking one scrolls there. Panel off again. | [ ] | [ ] |
+| A.10 | Popup → Focus mode **On**, then **Off**. | The marks move a little if the layout changed, and are still beside their paragraphs. | [ ] | [ ] |
+| A.11 | Open http://localhost:5500/ (the list of samples). | No rail at all (no hard parts on this page). | [ ] | [ ] |
+| A.12 | On the dense article press **Alt+Shift+Z**. | The rail disappears with everything else. Reload: it comes back. | [ ] | [ ] |
+| A.13 | Dashboard → address ending `#developer` → untick **Hard-parts map**. Look at the dense article. Tick it again. | The rail disappears at once and comes back when ticked. | [ ] | [ ] |
+
+**Early help before a hard part** (needs the suggestions on):
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| A.14 | Dashboard → **Reset what AdaptLens learned**. Popup → **Suggest changes**. Open the long guide, stay at the very top and wait about 40 seconds without scrolling. | After about 35 seconds a suggestion card appears bottom-right (a new user's offers wait until the page has been open 30 s). Its "Why" line says **"A hard part is coming up (…)"**. | [ ] | [ ] |
+| A.15 | Click **Not now**. Open the dashboard → "What AdaptLens did and why". | The latest lines say AdaptLens suggested it because a hard part was coming up, and that you dismissed it. | [ ] | [ ] |
+| A.16 | Popup → **Make changes for me**. Reload the long guide, wait 30 seconds at the top. | Nothing is ever switched on by itself because of a hard part ahead: at most a suggestion card appears. Popup back to **Only when I ask**. | [ ] | [ ] |
+
+**On-device AI status (feature B, step 0)** — in your normal Chrome, not Playwright:
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| A.17 | Load the fresh build in Chrome. Dashboard → **On-device AI** (section menu). | One **Status** line, never stuck on "Checking…". On a laptop that already has Gemini Nano it says "Ready. Gemini Nano runs on this device…". Write the status you see in the notes table. | [ ] | [ ] |
+| A.18 | Only if it says the model has not been downloaded yet: click **Download the model**. | "Downloading: …%" counts up (Chrome downloads it once, a few GB); at the end the status says "Ready". | [ ] | [ ] |
+| A.19 | Open `chrome://on-device-internals` in a new tab. | The **Model status** tab shows the model ready (a version number and no error). | [ ] | [ ] |
+
+> **State after phase A:** automation **Only when I ask**, feature panel off,
+> nothing on, every feature ticked in the Developer section.
+
 ---
 
 ## Phase 15 — Automated tests (before every commit)
@@ -717,8 +762,8 @@ python ml/train.py --selftest
 | # | Expected | W | F |
 |---|---|---|---|
 | 15.1 | Typecheck: no output. | [ ] | [ ] |
-| 15.2 | Unit tests: 246 passed. | [ ] | [ ] |
-| 15.3 | E2E: 55 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
+| 15.2 | Unit tests: 272 passed. | [ ] | [ ] |
+| 15.3 | E2E: 62 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
 
 What they cover:
@@ -740,6 +785,10 @@ What they cover:
   extension reload restoring open pages.
 - M8: anchoring highlights again (context, repeated words, changed pages), flag selectors, sanitising annotations;
   E2E highlight → reload → note → dashboard delete, flag pick/Esc/dashboard, pause, toolbar setting.
+- Feature A: paragraph scoring, which paragraphs are marked, joining neighbours, the rail's names and tooltip,
+  the controller's "hard part ahead" rules (suggest only, never apply); E2E marks → scroll, keyboard, long page
+  under 30 ms with no long task, "read", the panel list, no rail without hard parts, flag off, Restore, and an
+  early suggestion with its reason.
 - `npm run check:sites` (phase 14E): 13 real sites; writes
   `docs/breakage-report.md`. Not part of `test:e2e` (needs the internet).
 - Every E2E test fails on any `chrome-extension://` or `AdaptLens:` error.

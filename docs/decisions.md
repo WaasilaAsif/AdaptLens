@@ -12,6 +12,7 @@ words, and its limits. Start with the viva quick reference below.
 | `classifier.ts` (M4) | Estimates how likely the reader is struggling now, and how hard the page looks, from 14 measurements. | Logistic regression: weighted sum of normalised features → sigmoid → probability 0–1. The "why" lists the features with the largest weight × value. | Weights are a hand-set prior until the pilot data is trained (`ml/train.py`); one model for everyone. |
 | `user-model.ts` + `rules.ts` (M4–M5) | What AdaptLens believes about this user: stated needs, what they keep or undo where, and how they are doing right now. | Current state: exponential moving average (0.3) with hysteresis (0.15) into ok / maybe / struggling. Preferences: kept/undone counts per (site kind × level), plus cold-start pseudo-counts from traits. | Coarse contexts (4 × 2); counts are per device. |
 | `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
+| `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
 | `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
 
 Questions to expect, with short answers:
@@ -969,4 +970,152 @@ fixes, guardrails, design and speed. Each change is saved as its own patch in
   AdaptLens element, drawn highlight or speech is left
   (`expectRestoreCleansUp` in `tests/e2e/fixtures.ts`), plus two dedicated
   tests in `guardrails.spec.ts` with everything switched on at once.
+
+## Feature A — hard-parts map (2026-12-19)
+
+Files: `src/features/hard-parts/{score,map,index}.ts`; controller input
+`hardAhead` (`src/intelligence/controller.ts`); feature-panel list
+(`src/content/ui/debug-panel.ts`); flag `hard-parts`.
+
+**What.** A slim rail at the right edge of the window with one violet mark per
+hard part of the page, placed where that part sits (top of the rail = top of
+the page). A mark is a button: clicking it (or Tab to it and Enter) scrolls the
+part near the top, tints it for 1.5 s and says "Moved to hard part 2 of 3: long
+sentences and long words." Hover or focus shows why the part is hard. A part
+that has been on screen long enough turns grey ("read"). The feature
+panel lists the same parts. When the reader is about one screen away from an
+unread hard part, the controller is told, and it may *suggest* help early.
+
+### How a paragraph is scored (`score.ts`, pure)
+
+For each reading paragraph with at least 25 words (headings and one-liners say
+too little), four parts, each scaled to 0–1 between an "easy" and a "hard" end:
+
+| Part | Easy → hard | Weight | Why |
+|---|---|---|---|
+| Words per sentence | 15 → 35 | 0.40 | Long sentences hurt comprehension most; plain-language guides aim for 15–20. |
+| Syllables per word | 1.4 → 1.8 | 0.25 | Everyday English vs technical prose. |
+| Share of words with 3+ syllables | 10 % → 30 % | 0.15 | Many long words in one place. |
+| Packing: characters per 1000 px² | 4 → 9 | 0.20 | 16 px text with normal spacing vs small, tight text (same unit as the page analysis). |
+
+text score = Σ weight × part. Then **score = 0.8 × text score + 0.2 × page
+difficulty** (the M4 on-load prediction), because the same paragraph is harder
+on a page that is hard as a whole. The parts at least halfway to "hard" become
+the reasons (at most two, strongest first): "long sentences", "long words",
+"tightly packed text".
+
+**Why not just Flesch?** Flesch mixes sentence and word length into one number
+(it is 206.835 − 1.015 × words per sentence − 84.6 × syllables per word), so it
+cannot say *why* a part is hard. Keeping its two halves apart gives the reason
+for free, and adding packing uses the layout we already measure.
+
+**Which paragraphs are marked.** A paragraph is hard if its score is at least
+0.55 **and** it is among the hardest 40 % of the page's paragraphs (at most 12
+marks; a page needs at least 3 scored paragraphs). The fixed floor keeps an
+easy page free of marks. The share matters on a page that is hard all the way
+through, like the dense sample (all 7 paragraphs score over 0.55): marking all
+of it tells the reader nothing, so the map points at the hardest 3. Hard
+paragraphs that follow each other are joined into one part (one mark), since
+for the reader they are one hard stretch.
+
+### Reaching a hard part (controller)
+
+`hardPartAhead()` returns the nearest unread hard part that starts in the
+lower 40 % of the window or within one more window below it. The engine passes
+its score to `decide()` as a third estimate of struggle, next to the reader's
+behaviour and the page's look:
+
+- P(struggling) = max(from reading, from the page's look, **from the hard part
+  ahead**), the last counting only if its score is at least 0.55.
+- If there is no reading evidence and the hard part is the stronger estimate,
+  the decision's basis is "ahead": the suggestion says "Why: A hard part is
+  coming up (long sentences and long words)."
+- **Never automatic.** The hard part ahead is left out of the benefit used for
+  the apply bar, so it can only lead to a suggestion. The reader has not
+  struggled yet, and a change made "in case" would be forced on them.
+- Every other rule stays: automation level, typing, own UI showing, cooldowns,
+  3 actions per page, the 10 s settle time. Reactions are learned as before
+  (kept / undone per site kind and level), so the bandit learns whether this
+  person wants help *before* hard parts.
+
+### Read, accessible, cheap
+
+- **Read:** a part counts as read after it has been at least half on screen
+  (or filled the screen) for about 100 ms a word, at least 3 s and at most
+  15 s. That is skimming pace; we cannot know where the eyes are (no eye
+  tracking), so "read" means "had the chance to be read".
+- **Accessible:** the rail is a `<nav aria-label="Hard parts of this page">`
+  with an ordered list of real buttons; each name says position, reason and
+  whether it was read ("Hard part 2 of 3: long words, read. Go to it."). The
+  tooltip is also the button's description, and Esc hides it (WCAG 1.4.13).
+  Keyboard focus stays on the rail after a jump so the next part is one Tab
+  away; a polite status line announces where the reader was taken. Each mark's
+  target is 8 px wide and at least 24 px tall; joining neighbouring hard
+  paragraphs keeps marks apart, so WCAG 2.5.8's spacing rule holds except for
+  two very short parts less than 24 px apart on the rail.
+- **Covers as little as possible (owner change, 19 Dec):** at rest a mark is a
+  4 px line at 60 % opacity (violet on white still ≥ 3:1); hover or keyboard
+  focus widens it to 8 px at full strength. The rail itself takes no pointer
+  events, only the marks do, so text under the rail stays clickable. The rail
+  is 10 px wide, so the bottom-right cards (16 px from the edge) never cover it.
+- **Any background:** marks have a 1 px ring in the card colour, so they stay
+  visible on light and dark pages alike.
+- **Cheap:** scoring runs in idle time (`requestIdleCallback`), caches each
+  paragraph's statistics until its text changes, reads layout once per
+  paragraph and writes nothing in between. Measured with
+  `performance.measure('adaptlens:hard-parts-score')`: dense sample 5.0–5.4 ms,
+  long sample (73 paragraphs) 11.5–13.6 ms, the long sample ×4 (293
+  paragraphs) 12–15 ms; no long task (> 50 ms) on the page (E2E). Positions
+  are re-measured only after a resize, an adaptation or new paragraphs (SPAs),
+  and the once-a-second "read" check reads only the scroll position.
+- **Never touches the page:** the rail is a shadow host; the tint uses the CSS
+  Custom Highlight API. Restore this page (Alt+Shift+Z) hides the rail until
+  the page is reloaded; pausing the site or switching the flag off removes it.
+
+### Limits
+
+- **English only.** Syllable counting and the sentence split are English
+  rules; on Urdu or Farsi pages the scores mean little.
+- **It measures word length, not how rare a word is.** AdaptLens has no
+  word-frequency list (bundling one would need a licensed list), so "long
+  words" stands in for "rare words": a short but rare word ("nadir") is not
+  counted as hard, and a long but common one ("everything") is.
+- **Weights and thresholds are reasoned, not fitted.** The pilot labels
+  ("is this section hard?") could fit them later, like the classifier.
+- **Paragraph-level only.** Tables, code blocks and lists of one-liners are
+  not scored; a hard sentence inside an easy paragraph is averaged away.
+- **Tests that compare whole pages** (undo check, interventions, hardening,
+  real-site check) run with the map **on**, as a real user would. Their
+  comparison leaves out only the map's own host by name (`PAGE_UI_HOSTS`,
+  `pageHtml` and `adaptationMarkers` in `tests/e2e/fixtures.ts`), because the
+  rail appears in idle time and belongs to no adaptation. Every other
+  AdaptLens host still counts, so an adaptation that leaves its own host
+  behind still fails.
+- **A new user waits 30 s** for the early suggestion (the usual interruption
+  cost in a page's first 30 s). This stays the default; presentation mode
+  (feature F) must shorten it so the "hard part ahead" suggestion shows within
+  about 10 s.
+
+## Feature B — Explain this: step 0, on-device AI check (2026-12-19)
+
+- **What.** `src/shared/on-device-ai.ts` asks Chrome's Prompt API
+  (`LanguageModel.availability()`, English in and out) whether Gemini Nano can
+  run, with a 3 s limit, and never throws. The dashboard's new **On-device AI**
+  section shows one plain status line; when Chrome says "downloadable", a
+  **Download the model** button starts Chrome's own one-time download
+  (`LanguageModel.create()` with a progress monitor; Chrome requires a click).
+- **States** (from Chrome's docs): `available`, `downloadable`, `downloading`,
+  `unavailable`; plus our own `no-api` (no `LanguageModel` at all, e.g. older
+  Chrome) and `error`.
+- **Requirements** (Chrome's docs): Windows 10/11, macOS 13+, Linux or a
+  Chromebook Plus; more than 4 GB of GPU memory, or 16 GB RAM and 4 CPU cores;
+  22 GB free on the profile's disk; an unmetered connection for the first
+  download only. In extensions the API exists from Chrome 138 with no
+  permission. Chrome 160+ removes models unused for 45 days.
+- **Languages.** The Prompt API currently supports English, Japanese, Spanish,
+  German and French. **Urdu and Farsi are not supported**, so the "answer in
+  Urdu or Farsi" extra cannot be done with Gemini Nano today.
+- **Playwright's Chromium** has the API but reports `unavailable` (no model in
+  Chromium), so E2E tests for B will stub the API (available, unavailable,
+  slow, erroring), as the brief asks.
 

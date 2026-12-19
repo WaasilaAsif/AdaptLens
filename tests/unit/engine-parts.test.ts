@@ -10,7 +10,7 @@ import {
   toggleIntervention,
   undoAll,
 } from '../../src/content/interventions/registry';
-import { acceptedText, appliedText, becauseText, suggestionText } from '../../src/intelligence/explain';
+import { acceptedText, aheadText, appliedText, becauseText, suggestionText } from '../../src/intelligence/explain';
 import { shippedClassifier, topContributors } from '../../src/intelligence/classifier';
 import { rememberOptions } from '../../src/intelligence/user-model';
 import { DEFAULT_OPTIONS, PROFILE_PRESETS } from '../../src/shared/defaults';
@@ -81,6 +81,8 @@ describe('explanations', () => {
 
   it('have sensible fallbacks and suggestion wording', () => {
     expect(becauseText([], true)).toBe('this page looks hard to read');
+    // A suggestion made before a hard part names what makes it hard (hard-parts map).
+    expect(aheadText('long sentences and long words')).toBe('a hard part is coming up (long sentences and long words)');
     expect(becauseText([], false)).toBe('reading here seems to be hard work');
     expect(suggestionText('focus-mode')).toBe('Try focus mode? It gives a page without ads, sidebars and pop-ups.');
     expect(acceptedText('reading-ruler')).toMatch(/^The reading ruler is on for this tab/);

@@ -70,6 +70,7 @@ adaptlens/
 │   ├── features/
 │   │   ├── annotations/         # M8: highlights, notes, flag-an-element
 │   │   ├── read-aloud/          # M8.5: read selected text aloud (on-device voices)
+│   │   ├── hard-parts/          # A: hard-parts map (paragraph scoring, rail, early suggestions)
 │   │   ├── audit/               # M9: axe-core runner + scoring
 │   │   ├── ai/                  # M10: simplification, alt text
 │   │   ├── captions/            # M11
@@ -132,6 +133,7 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | **M7 Tests + hardening** | Baseline | Unit + E2E tests, real-site breakage check, architecture and decisions docs |
 | **M8 Annotations** | Planned | Highlights and notes saved per page, flag-an-element tool for accessibility issues |
 | **M8.5 Read aloud** | Done | Select text → "Read aloud" button (or Alt+Shift+R); on-device voices only, with speed, pitch, voice (grouped by language, Try voice) and pause/stop; each sentence is highlighted while it is read; also works in reader view and from the keyboard |
+| **A Hard-parts map** | Done (19 Dec) | Marks at the right edge where the page gets hard (sentence length, word length, packing, page difficulty); click or Enter jumps there; the reason on hover; read parts turn grey; listed in the feature panel; a hard part just ahead can lead to a suggestion (never an automatic change). Known issues: English-only scoring; on edge-to-edge text the marks cover a few pixels. |
 | **M9 Audit dashboard** | Planned | axe-core WCAG audit per site, accessibility score, flagged issues grouped per site, exportable report |
 | **M10 On-device AI** | Planned | Text simplification shown beside the original, generated alt text for unlabelled images (marked auto-generated) |
 | **M11 Captions** | Stretch | Live captions for uncaptioned video |
@@ -182,4 +184,4 @@ The user study (no extension vs static settings vs AdaptLens; reading time, comp
 
 ## Use of AI tools
 
-Claude Code was used as a coding assistant under the team's direction. All changes were reviewed, tested and committed by the team.
+Claude Code was used as a coding assistant under the team's direction. All changes were reviewed, tested and committed by the team.

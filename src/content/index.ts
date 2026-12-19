@@ -31,10 +31,22 @@ import { CALM_FAILURE, extensionAlive, failSafe, failureHooks, guarded, isAdapta
 import { hideNotice, showNotice } from './ui/notice';
 import { cancelFlagging } from '../features/annotations/flagger';
 import { engineStandDown, lastEngineChange, noteSwitchedOff, noteSuggestionsOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
-import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
+import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugHardParts, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
 import { startReadAloud, stopReadAloud, stopReading } from '../features/read-aloud';
+import {
+  applyHardPartsFlag,
+  goToHardPart,
+  hardPartAhead,
+  hardSections,
+  hideHardPartsUntilReload,
+  onHardPartsChanged,
+  remeasureSoon,
+  startHardParts,
+  stopHardParts,
+  type HardPartsOptions,
+} from '../features/hard-parts';
 import { annotationCounts, applyAnnotationFlags, clearAnnotationsFromPage, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
@@ -44,6 +56,14 @@ let paused = false;
 let predictionStarted = false;
 /** The latest settings, so a flag change can re-apply the research tools. */
 let lastSettings: Settings | null = null;
+
+/** The hard-parts map reads the page-difficulty guess whenever it scores the page. */
+const HARD_PARTS: HardPartsOptions = { pageDifficulty: () => currentPrediction()?.pageDifficulty ?? null };
+
+/** Keeps the feature panel's "Hard parts" list in step with the marks. */
+function listHardParts(): void {
+  updateDebugHardParts(hardSections().map(({ why, read }) => ({ why, read })), goToHardPart);
+}
 
 function isPausedHere(settings: Settings): boolean {
   return settings.pausedSites.includes(location.hostname);
@@ -126,6 +146,7 @@ function restorePage(): void {
     if (running && lastSettings?.labellingMode && flagOn('labelling')) startLabelling(lastSettings.labellingIntervalSec);
   });
   safely('restore: close the notice', hideNotice);
+  safely('restore: hide the hard-parts map', hideHardPartsUntilReload);
   undoAll();
   afterInterventionsChanged();
   if (running) clearAdaptations().catch((error: unknown) => reportError('could not switch the saved adaptations off', error));
@@ -155,6 +176,8 @@ function onEndedHere(endedId?: InterventionId): void {
 function afterInterventionsChanged(): void {
   // Adaptations change the layout (font size, hidden sidebars), so re-measure the page.
   invalidatePageAnalysis();
+  // Adaptations move paragraphs: the hard-parts marks follow once the layout settles.
+  remeasureSoon();
   const count = activeIds().length;
   // The observer only runs while something is applied, so idle pages pay nothing.
   if (count > 0) startObserver(refreshActive);
@@ -169,6 +192,7 @@ function applyResearchSettings(settings: Settings): void {
     showDebugPanel();
     // Fill it straight away instead of after 5 s (without counting an extra vector).
     updateDebugPanel(computeVectorNow(), currentPrediction(), lastEngineDecision());
+    listHardParts();
   } else if (!panel) {
     hideDebugPanel();
   }
@@ -196,7 +220,9 @@ async function activate(settings: Settings): Promise<void> {
   startSensing();
   // Page difficulty is predicted as soon as the page is measured, before reading starts.
   predictPageOnLoad(computeVectorNow());
-  await startEngine({ afterChange: afterInterventionsChanged }, settings.automationLevel);
+  await startEngine({ afterChange: afterInterventionsChanged, hardAhead: hardPartAhead }, settings.automationLevel);
+  // After the page-difficulty guess, which the scoring uses. Scoring waits for idle time.
+  startHardParts(HARD_PARTS);
   applyResearchSettings(settings);
   await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
 }
@@ -212,6 +238,7 @@ function deactivate(): void {
   safely('stopping labelling', stopLabelling);
   safely('closing the feature panel', hideDebugPanel);
   safely('stopping annotations', stopAnnotations);
+  safely('stopping the hard-parts map', stopHardParts);
   undoAll();
   afterInterventionsChanged();
 }
@@ -257,6 +284,7 @@ function applyFlags(flags: FeatureFlags): void {
   else stopReadAloud();
   if (!flagOn('suggestions')) noteSuggestionsOff();
   applyAnnotationFlags();
+  applyHardPartsFlag(HARD_PARTS, running);
   if (lastSettings) applyResearchSettings(lastSettings);
   // A switched-on adaptation that is saved for all tabs comes back.
   void getAdaptations().then((saved) => {
@@ -285,6 +313,7 @@ async function start(): Promise<void> {
   });
   // Interventions that end themselves (reader view Close, focus timer) report here.
   onInterventionsChanged(onEndedHere);
+  onHardPartsChanged(listHardParts);
 
   // Sent first: the service worker clears the badge on CONTENT_READY, and the
   // sync below sets the right count afterwards.
@@ -337,6 +366,7 @@ function shutDownOrphaned(): void {
   safely('stopping labelling', stopLabelling);
   safely('closing the feature panel', hideDebugPanel);
   safely('stopping annotations', stopAnnotations);
+  safely('stopping the hard-parts map', stopHardParts);
   undoAll();
   safely('stopping the page observer', stopObserver);
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');

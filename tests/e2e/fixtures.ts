@@ -145,6 +145,32 @@ export async function engineOff(handle: ExtensionHandle): Promise<void> {
   await patchSettings(handle, { automationLevel: 'manual' });
 }
 
+/**
+ * AdaptLens's own UI that stays on a page while AdaptLens runs and belongs to
+ * no adaptation: the hard-parts map's rail (feature A). Its shadow host appears
+ * in idle time, so the whole-page comparisons below leave it out, exactly as a
+ * real user runs AdaptLens (map on).
+ *
+ * Only these hosts are left out, by name. Every other AdaptLens host (reading
+ * ruler, reader view, cards…) still counts, so an adaptation that leaves its
+ * own host behind after Undo still fails the comparison.
+ */
+export const PAGE_UI_HOSTS = ['hard-parts'] as const;
+
+/** The page's whole HTML without the hosts in PAGE_UI_HOSTS. */
+export function pageHtml(page: Page): Promise<string> {
+  return page.evaluate((hosts) => {
+    const copy = document.documentElement.cloneNode(true) as HTMLElement;
+    for (const key of hosts) copy.querySelectorAll(`adaptlens-ui[data-adaptlens-host="${key}"]`).forEach((host) => host.remove());
+    return copy.outerHTML;
+  }, [...PAGE_UI_HOSTS]);
+}
+
+/** AdaptLens markers and elements on the page, not counting the hosts in PAGE_UI_HOSTS. */
+export async function adaptationMarkers(page: Page): Promise<number> {
+  return ((await pageHtml(page)).match(/data-adaptlens[\w-]*|<adaptlens-ui/g) ?? []).length;
+}
+
 /** Rejects if `promise` takes longer than `ms` (a stopped extension must not hang the clean-up check). */
 function withDeadline<T>(promise: Promise<T>, ms = 3000): Promise<T> {
   return Promise.race([

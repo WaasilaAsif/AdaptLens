@@ -234,3 +234,47 @@ Feature freeze until the presentation on 22 Dec: fixes, guardrails, design and s
 - Real sites not re-checked in this phase (no network use); last report 16 Dec.
 - Speech that a voice never starts is not timed out (no reliable "started" signal).
 
+## Feature A — Hard-parts map (2026-12-19)
+
+New brief: features A → B → C → E → D → F (replaces the Phase 2–4 demo-freeze plan; Phase 1 guardrails kept).
+
+**Built (demo minimum)**
+- `src/features/hard-parts/score.ts`: per-paragraph difficulty from sentence length, syllables per word, share of
+  long words and text packing, plus 20 % page difficulty; hard = ≥ 0.55 and in the page's hardest 40 %;
+  neighbouring hard paragraphs joined into one part; reasons in plain words.
+- `map.ts`: rail at the right edge in a shadow root; marks are buttons in a named `nav`; click/Enter scrolls there,
+  tints the part (CSS Custom Highlight API) and announces it.
+- `index.ts`: idle-time scoring with a per-paragraph cache, re-measure on resize / adaptation / new paragraphs,
+  `hardPartAhead()` for the engine. Feature panel lists the parts.
+- Controller: new `hardAhead` input; a hard part within about one screen can lead to a **suggestion** ("A hard
+  part is coming up (…)"), never an automatic change; all other rules unchanged.
+- Flag `hard-parts` (Developer section); Restore this page hides the rail until reload; pause/orphan remove it.
+
+**Extras:** parts turn grey once read (about 100 ms a word on screen, 3–15 s); hover/focus tooltip
+with the reason (Esc hides it).
+
+**Measured:** scoring 5.0–5.4 ms (dense sample), 11.5–13.6 ms (long sample, 73 paragraphs), 12–15 ms (293
+paragraphs); no long task; click → announcement 30–34 ms; hover → reason 24–28 ms.
+
+**Tests:** unit 272 (new `hard-parts.test.ts`, controller and explanation cases); E2E 62 (new
+`hard-parts.spec.ts`, 7 tests). Specs that compare whole-page HTML run with the map on and leave out only its host (`pageHtml`).
+- Owner changes after review (patch A-04): whole-page comparisons ignore only the map's host, map back on in those
+  six specs; rail 4 px and 60 % opacity at rest, 8 px full on hover/focus, only marks take pointer events.
+New sample `sample-pages/long-article.html`.
+
+**Known issues**
+- English-only scoring; it measures word length, not word rarity (no frequency list).
+- On pages whose text runs to the very right edge (the dense sample), the 4 px marks still cover about 4 px.
+- A new user's early suggestion waits until the page has been open 30 s; F's presentation mode must bring it to
+  about 10 s.
+
+## Feature B — Explain this, step 0 (2026-12-19)
+
+- `src/shared/on-device-ai.ts`: Prompt API detection (`LanguageModel.availability()`, English, 3 s limit,
+  never throws), status texts, and Chrome's one-time model download from a click.
+- Dashboard section **On-device AI** with one status line and, only when Chrome says "downloadable", a
+  **Download the model** button.
+- Tests: unit 277 (new `on-device-ai.test.ts`); E2E 63 (dashboard status line, never stuck on "Checking…").
+- Found: Gemini Nano supports English, Japanese, Spanish, German and French only (no Urdu or Farsi yet).
+- Stopped after step 0 for the owner's go-ahead.
+

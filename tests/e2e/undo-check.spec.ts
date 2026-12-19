@@ -17,6 +17,7 @@ import {
   openSample,
   tabIdOf,
   type ExtensionHandle,
+  pageHtml,
 } from './fixtures';
 
 /** The SPA sample rewrites itself every 5 s, so it is checked in interventions.spec.ts instead. */
@@ -58,7 +59,8 @@ test.afterEach(async () => {
   await expectRestoreCleansUp(handle);
 });
 
-const outerHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
+// The hard-parts rail (no adaptation) is left out; every other AdaptLens host still counts (fixtures.ts).
+const outerHtml = pageHtml;
 const settle = (page: Page) => page.waitForTimeout(300);
 
 /** Sends a toggle straight to the page's content script (no popup involved). */

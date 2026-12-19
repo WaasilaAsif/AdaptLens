@@ -30,6 +30,12 @@ export const COST_WEIGHT = 0.4;
  */
 export const ON_LOAD_DIFFICULTY = 0.75;
 export const ON_LOAD_WINDOW_MS = 60_000;
+/**
+ * A hard section this close ahead (hard-parts map, feature A) counts as
+ * evidence of struggle to come, if its score is at least this. Suggestions
+ * only: the reader has not struggled yet, so nothing is ever applied on it.
+ */
+export const AHEAD_AT = 0.55;
 /** Calm period after AdaptLens acted, and a longer one after the user said no. */
 export const COOLDOWN_MS = 120_000;
 export const COOLDOWN_AFTER_NO_MS = 300_000;
@@ -63,12 +69,17 @@ export interface ControllerInput {
   /** True for adaptations that replace how text is shown (reader view): suggest only, never automatic. */
   choiceChangesText: boolean;
   interruption: Interruption;
+  /** The nearest unread hard section within about one screen below, or null/absent. */
+  hardAhead?: { score: number } | null;
 }
+
+/** What the struggle estimate came from: the reader's behaviour, the page's look, or a hard part just ahead. */
+export type Basis = 'reading' | 'page' | 'ahead';
 
 export type Decision =
   | { kind: 'wait'; reason: string }
-  | { kind: 'suggest'; choice: ArmChoice; benefit: number; basedOnPage: boolean; reason: string }
-  | { kind: 'apply'; choice: ArmChoice; benefit: number; basedOnPage: false; reason: string };
+  | { kind: 'suggest'; choice: ArmChoice; benefit: number; basedOnPage: boolean; basis: Basis; reason: string }
+  | { kind: 'apply'; choice: ArmChoice; benefit: number; basedOnPage: false; basis: 'reading'; reason: string };
 
 /** 0 = a fine moment to interrupt, 1 = a bad one. Media and a fresh page raise it. */
 export function interruptionCost(interruption: Interruption): number {
@@ -101,14 +112,22 @@ export function decide(input: ControllerInput): Decision {
     input.pageDifficulty !== null && input.pageDifficulty >= ON_LOAD_DIFFICULTY && i.msSincePageLoad < ON_LOAD_WINDOW_MS
       ? input.pageDifficulty
       : 0;
-  if (fromReading === 0 && fromPage === 0) return wait(struggle.updates === 0 ? 'no reading yet' : 'reading looks fine');
-  // Both are estimates of the same thing, so the stronger one counts. But only
+  // A hard part coming up: help offered before the reader gets stuck there.
+  const fromAhead = input.hardAhead && input.hardAhead.score >= AHEAD_AT ? input.hardAhead.score : 0;
+  if (fromReading === 0 && fromPage === 0 && fromAhead === 0) {
+    return wait(struggle.updates === 0 ? 'no reading yet' : 'reading looks fine');
+  }
+  // They are estimates of the same thing, so the stronger one counts. But only
   // the reader's own behaviour can justify an automatic change: a decision is
   // "based on the page" when there is no reading evidence yet.
   const basedOnPage = fromReading === 0;
-  const pStruggle = Math.max(fromReading, fromPage);
+  const pStruggle = Math.max(fromReading, fromPage, fromAhead);
+  const basis: Basis = !basedOnPage ? 'reading' : fromAhead > fromPage ? 'ahead' : 'page';
 
   const benefit = pStruggle * input.choice.expected;
+  // An automatic change must stand on what has happened, never on what might
+  // come: the hard part ahead is left out of its benefit.
+  const applyBenefit = Math.max(fromReading, fromPage) * input.choice.expected;
   const cost = interruptionCost(i);
   const suggestBar = SUGGEST_AT + COST_WEIGHT * cost;
   const applyBar = APPLY_AT + COST_WEIGHT * cost;
@@ -117,12 +136,13 @@ export function decide(input: ControllerInput): Decision {
   // Automatic changes need evidence from the reader, not just the page's look.
   const mayApply =
     input.level === 'automatic' && !basedOnPage && struggle.bucket === 'struggling' && !input.choiceChangesText;
-  if (mayApply && benefit >= applyBar) {
-    return { kind: 'apply', choice: input.choice, benefit, basedOnPage: false, reason: `${numbers} ≥ apply bar ${applyBar.toFixed(2)}` };
+  if (mayApply && applyBenefit >= applyBar) {
+    const applyNumbers = `benefit ${applyBenefit.toFixed(2)}, cost ${cost.toFixed(2)}`;
+    return { kind: 'apply', choice: input.choice, benefit: applyBenefit, basedOnPage: false, basis: 'reading', reason: `${applyNumbers} ≥ apply bar ${applyBar.toFixed(2)}` };
   }
   if (benefit >= suggestBar) {
-    const why = basedOnPage ? 'page looks hard; ' : '';
-    return { kind: 'suggest', choice: input.choice, benefit, basedOnPage, reason: `${why}${numbers} ≥ suggest bar ${suggestBar.toFixed(2)}` };
+    const why = basis === 'page' ? 'page looks hard; ' : basis === 'ahead' ? 'hard part ahead; ' : '';
+    return { kind: 'suggest', choice: input.choice, benefit, basedOnPage, basis, reason: `${why}${numbers} ≥ suggest bar ${suggestBar.toFixed(2)}` };
   }
   return wait(`${numbers} below suggest bar ${suggestBar.toFixed(2)}`);
 }

@@ -9,6 +9,7 @@ import {
   openPopupFor,
   openSample,
   type ExtensionHandle,
+  pageHtml,
 } from './fixtures';
 
 let handle: ExtensionHandle;
@@ -37,7 +38,6 @@ test.afterEach(async () => {
 const readerDialog = (page: Page) =>
   page.locator('adaptlens-ui[data-adaptlens-host="reader-view"]').getByRole('dialog');
 
-const pageHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
 
 /** A check that the intervention visibly did something on the page. */
 const VISIBLE_EFFECT: Record<string, (page: Page) => Promise<void>> = {

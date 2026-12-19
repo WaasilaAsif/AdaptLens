@@ -230,6 +230,7 @@ starts.
 | `tests/e2e/` | Playwright with the real extension, sample pages only |
 | `tests/sites/` | Real-site breakage check (`npm run check:sites`), writes `docs/breakage-report.md` |
 | `src/features/annotations/` | M8: anchoring, highlights (CSS Custom Highlight API), selection toolbar, note card, flag picker |
+| `src/features/hard-parts/` | Feature A: `score.ts` (paragraph difficulty, pure), `map.ts` (the rail), `index.ts` (idle-time scoring, read state, `hardPartAhead()` for the engine) |
 | `src/features/read-aloud/` | M8.5: sentences + Ranges, on-device voices, player, sentence highlight, controls card (see its README) |
 | `src/features/*/README.md` | Placeholders for M9–M13 |
 
