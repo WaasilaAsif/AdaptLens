@@ -47,6 +47,7 @@ import {
   stopHardParts,
   type HardPartsOptions,
 } from '../features/hard-parts';
+import { applyExplainFlag, closeExplain, explainSelection, startExplain, stopExplain } from '../features/explain';
 import { annotationCounts, applyAnnotationFlags, clearAnnotationsFromPage, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
@@ -59,6 +60,12 @@ let lastSettings: Settings | null = null;
 
 /** The hard-parts map reads the page-difficulty guess whenever it scores the page. */
 const HARD_PARTS: HardPartsOptions = { pageDifficulty: () => currentPrediction()?.pageDifficulty ?? null };
+
+/** Kind of site and struggle level now, for the Explain card's default depth. */
+function explainSituation() {
+  const prediction = currentPrediction();
+  return { category: prediction?.category.category ?? 'other', bucket: prediction?.struggle.bucket ?? 'ok' } as const;
+}
 
 /** Keeps the feature panel's "Hard parts" list in step with the marks. */
 function listHardParts(): void {
@@ -85,6 +92,9 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
     case 'RESTORE_PAGE':
       restorePage();
       return { ...pageState(), ok: true };
+    case 'EXPLAIN_SELECTION':
+      if (running) void explainSelection();
+      return { ok: running };
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
         const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
@@ -118,6 +128,8 @@ function answer(message: TabMessage): TabResponseFor[TabMessage['type']] {
       return { ok: false };
     case 'RESTORE_PAGE':
       return { ...pageState(), ok: false };
+    case 'EXPLAIN_SELECTION':
+      return { ok: false };
     case 'PING_CONTENT':
       return { ok: true };
     case 'GET_INTERVENTIONS':
@@ -139,6 +151,7 @@ function restorePage(): void {
   safely('restore: stop reading aloud', stopReading);
   safely('restore: close suggestion and toast', engineStandDown);
   safely('restore: close notes, toolbar and flag picker', clearAnnotationsFromPage);
+  safely('restore: close the Explain card', closeExplain);
   safely('restore: close the feature panel', hideDebugPanel);
   safely('restore: close the labelling question', () => {
     stopLabelling();
@@ -225,6 +238,7 @@ async function activate(settings: Settings): Promise<void> {
   startHardParts(HARD_PARTS);
   applyResearchSettings(settings);
   await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
+  startExplain({ situation: explainSituation });
 }
 
 /** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
@@ -239,6 +253,7 @@ function deactivate(): void {
   safely('closing the feature panel', hideDebugPanel);
   safely('stopping annotations', stopAnnotations);
   safely('stopping the hard-parts map', stopHardParts);
+  safely('stopping Explain', stopExplain);
   undoAll();
   afterInterventionsChanged();
 }
@@ -285,6 +300,7 @@ function applyFlags(flags: FeatureFlags): void {
   if (!flagOn('suggestions')) noteSuggestionsOff();
   applyAnnotationFlags();
   applyHardPartsFlag(HARD_PARTS, running);
+  applyExplainFlag();
   if (lastSettings) applyResearchSettings(lastSettings);
   // A switched-on adaptation that is saved for all tabs comes back.
   void getAdaptations().then((saved) => {
@@ -367,6 +383,7 @@ function shutDownOrphaned(): void {
   safely('closing the feature panel', hideDebugPanel);
   safely('stopping annotations', stopAnnotations);
   safely('stopping the hard-parts map', stopHardParts);
+  safely('stopping Explain', stopExplain);
   undoAll();
   safely('stopping the page observer', stopObserver);
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');

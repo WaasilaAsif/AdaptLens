@@ -88,6 +88,31 @@ a fresh learned model, wait at the top: the suggestion card says "Why: A hard
 part is coming up (…)". "AdaptLens can offer help *before* you reach the hard
 part, but only ever as a suggestion, never by itself."
 
+### Scene 1c — Explain this: a word, then a passage, at your level
+
+**Load:** the dense article in both. Open it about 10 s before the scene (the
+model loads in the background).
+
+| Without | With AdaptLens |
+|---|---|
+| The reader meets "sedimentation", opens a new tab, searches, loses their place. | Double-click the word → **Explain**: a card right under it with a one-line meaning (WordNet), at once. **Explain more**: Gemini Nano explains it in the context of this paragraph, word by word, in about a second, on this laptop. |
+| A long sentence stays hard. | Select the sentence → **Alt+Shift+E**: it explains straight away. Switch to **Simple**: a shorter, plainer version. Ask a follow-up: "why does that matter?". |
+
+**Say:** "Like the AI in Chrome, but right next to the text and with nothing
+sent anywhere: the definition comes from a word list inside the extension,
+and the explanation from Gemini Nano, which runs on this laptop. The depth is
+learned: if I keep switching to Simple on this kind of site, it starts at
+Simple next time. That's the same bandit that learns which adaptation to
+offer. And it says plainly that the answer is AI-generated and may be wrong."
+
+**Timing:** 60–75 s.
+
+**If this fails:** the card says "Loading Gemini Nano…" for more than 10 s →
+keep talking, it is the first use after a restart; open the card once before
+the demo to warm it up. "Explain more needs Chrome's on-device model…" → show
+the definition only and say the explanation needs Gemini Nano (dashboard →
+On-device AI shows why). Card stuck or odd → **Alt+Shift+Z**, carry on.
+
 ### Scene 2 — Undo is learned
 
 **Continue in the right window** from scene 1.
@@ -221,12 +246,13 @@ AdaptLens; reading time, comprehension, NASA-TLX, SUS). Present the table as
 | 0:00–0:45 | Problem | Left window: the dense article and the cluttered page. "Reading here is hard work, and the right help differs from person to person." |
 | 0:45–2:00 | Scene 1 | Right window: AdaptLens suggests, says why, and applies on Turn on. Purple badge. |
 | 2:00–2:40 | Scene 2 | Undo; the dashboard shows what was learned. |
-| 2:40–3:30 | Scene 1b | Hard-parts map: hover a mark for the reason, click to jump; long guide shows marks only at the dense parts. |
-| 3:30–4:30 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia. |
-| 4:30–5:50 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
-| 5:50–6:30 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
-| 6:30–7:20 | Scene 9 | Pause (grey II), Network tab empty, export file. |
-| 7:20–7:50 | Close | Comparison table; what's next (M8–M13: annotations, audit dashboard, on-device AI). |
+| 2:40–3:20 | Scene 1b | Hard-parts map: hover a mark for the reason, click to jump; long guide shows marks only at the dense parts. |
+| 3:20–4:20 | Scene 1c | Explain: definition of "sedimentation", Explain more, a sentence at Simple, one follow-up. |
+| 4:20–5:00 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia (short: one each). |
+| 5:00–6:10 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
+| 6:10–6:40 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
+| 6:40–7:20 | Scene 9 | Pause (grey II), Network tab empty, export file. |
+| 7:20–7:50 | Close | Comparison table; what's next (typed and spoken requests, study mode). |
 
 Rehearse scene 7 twice beforehand: it depends on scrolling back clearly
 (End/Home in a narrow window works reliably).
@@ -248,6 +274,7 @@ Take each pair at the same window size and scroll position. Save them in
 | `06-bbc-before.png`, `06-bbc-reader.png` | BBC article | Reader view open |
 | `07-auto-toast.png` | Dense article (narrow) | Automatic change toast + feature panel showing "struggling" |
 | `01b-dense-hardparts.png`, `01b-dense-hardparts-hover.png`, `01b-long-hardparts.png` | Dense article; long guide | Rail with 3 marks; hover card on mark 2; long guide with one mark turned grey (read) |
+| `01c-explain-definition.png`, `01c-explain-answer.png`, `01c-explain-followup.png` | Dense article | Card with the definition of "sedimentation"; after Explain more; after one follow-up |
 | `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal (now with **Restore this page** above Pause); then with "Last change by AdaptLens" |
 | `09-badges.png` | Toolbar | Blue "1", purple "1", grey "II" (three crops) |
 | `10-dashboard-learned.png`, `10-dashboard-activity.png` | Dashboard | Learned table; activity log |
@@ -265,6 +292,7 @@ Windows: Win + Shift + S for a region. For a full page, F12 → Ctrl+Shift+P →
 | Anything looks wrong on the page (stuck card, odd layout, speech won't stop) | Press **Alt+Shift+Z** (or popup → **Restore this page**): everything AdaptLens did on the page is undone at once. Then carry on with the next scene. |
 | A feature misbehaves repeatedly | Dashboard `#developer` → untick it. It disappears from the popup and the page at once; skip that scene. |
 | No suggestion appears | Read the panel's Decision row aloud, then reload the tab (resets cooldowns and the 3-per-page limit). If it says "below suggest bar", reset what AdaptLens learned on the dashboard. |
+| Explain card says "Loading Gemini Nano…" | First use after a Chrome restart: wait up to 10 s and keep talking. Warm it up before the demo by explaining one word. |
 | Sample pages don't load | The `npm run samples` terminal was closed: start it again. |
 | Popup says "isn't running on this page" | Click **Reload tab**. |
 | A real site looks different from rehearsal | Real sites change daily. Switch to the matching sample page. |

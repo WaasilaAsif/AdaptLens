@@ -2,7 +2,7 @@
 // drawn on the page, the note card and "Flag a problem" to storage.
 // Started by the content script while AdaptLens runs on the page (consented,
 // not paused); stopping removes everything it drew.
-import { getAnnotations, onAnnotationsChanged, updateAnnotations, MAX_QUOTE } from '../../shared/storage';
+import { getAnnotations, onAnnotationsChanged, updateAnnotations, MAX_NOTE, MAX_QUOTE } from '../../shared/storage';
 import type { Annotations, HighlightColour, PageHighlight } from '../../shared/types';
 import { guarded, reportError, safely } from '../../content/guard';
 import { buildTextIndex, describeRange, pageKey } from './anchor';
@@ -11,6 +11,7 @@ import { clearHighlights, highlightAt, renderHighlights } from './highlights';
 import { hideNoteCard, hideToolbar, showNoteCard, showToolbar } from './toolbar';
 import { readSelection, speechAvailable } from '../read-aloud';
 import { flagOn } from '../../shared/flags';
+import { explainAvailable, explainSelection, isExplainOpen } from '../explain';
 
 /** Re-anchor after the page changes (SPAs re-render), at most this often. */
 const REANCHOR_DELAY_MS = 1000;
@@ -47,9 +48,13 @@ function save(change: (annotations: Annotations) => Annotations): void {
 /** The selected text on the page as a new highlight, or null if nothing usable is selected. */
 function highlightFromSelection(): PageHighlight | null {
   const selection = document.getSelection();
-  if (selection === null || selection.isCollapsed || selection.rangeCount === 0 || document.body === null) return null;
-  const range = selection.getRangeAt(0);
-  if (!document.body.contains(range.commonAncestorContainer)) return null;
+  if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null;
+  return highlightFromRange(selection.getRangeAt(0));
+}
+
+/** A new highlight for text on the page itself (not inside AdaptLens's own views, e.g. reader view). */
+function highlightFromRange(range: Range): PageHighlight | null {
+  if (document.body === null || !document.body.contains(range.commonAncestorContainer)) return null;
   const quote = describeRange(buildTextIndex(document.body), range, MAX_QUOTE);
   if (quote === null) return null;
   return {
@@ -86,6 +91,24 @@ function addHighlightUnsafe(withNote: boolean): void {
   if (withNote) openNote(highlight);
 }
 
+/**
+ * Explain card's "Save as note" (feature B extra): highlights the explained
+ * text with the explanation as its note, like Add note would. Returns false
+ * when the text cannot be anchored (e.g. it is inside reader view).
+ */
+export function saveExplanationAsNote(range: Range, note: string): boolean {
+  if (!running || !flagOn('highlights')) return false;
+  const highlight = highlightFromRange(range);
+  if (highlight === null) return false;
+  const saved = { ...highlight, colour: 'blue' as const, note: note.slice(0, MAX_NOTE) };
+  hiddenUntilReload = false;
+  current = { ...current, highlights: [...current.highlights, saved] };
+  render();
+  onCountsChanged();
+  save((stored) => ({ ...stored, highlights: [...stored.highlights, saved] }));
+  return true;
+}
+
 const openNote = guarded('opening the note', openNoteUnsafe, hideNoteCard);
 
 function openNoteUnsafe(highlight: PageHighlight): void {
@@ -117,11 +140,15 @@ function onSelectionEnd(event?: Event): void {
     const range = selection.getRangeAt(0);
     if (document.body === null || !document.body.contains(range.commonAncestorContainer)) return;
     if (selection.toString().trim().length === 0) return;
+    // The Explain card already sits next to this selection (e.g. the keys of Alt+Shift+E being released).
+    if (isExplainOpen()) return;
     showToolbar(range.getBoundingClientRect(), {
       onHighlight: () => addHighlight(false),
       onNote: () => addHighlight(true),
       // The selection is still there (toolbar buttons keep it), so read aloud reads it.
       onReadAloud: speechAvailable() && flagOn('read-aloud') ? () => void readSelection() : undefined,
+      // Explain keeps the selection too: the card opens next to it.
+      onExplain: explainAvailable() ? () => void explainSelection() : undefined,
     });
   }, hideToolbar, { quiet: true }), 0);
 }

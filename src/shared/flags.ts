@@ -29,7 +29,9 @@ export type FlagId =
   /** Labelling mode's "Is this section hard to read?" question (M3). */
   | 'labelling'
   /** Feature A: the hard-parts map at the right edge, and early suggestions before a hard part. */
-  | 'hard-parts';
+  | 'hard-parts'
+  /** Feature B: "Explain" on the selection toolbar, Alt+Shift+E, and the Explain card. */
+  | 'explain';
 
 export const FLAG_IDS: readonly FlagId[] = [
   'reading-profile',
@@ -45,6 +47,7 @@ export const FLAG_IDS: readonly FlagId[] = [
   'feature-panel',
   'labelling',
   'hard-parts',
+  'explain',
 ];
 
 export type FeatureFlags = Record<FlagId, boolean>;
@@ -73,6 +76,7 @@ export const FEATURE_STATUS: Record<FlagId, FeatureStatus> = {
   'feature-panel': 'solid',
   labelling: 'solid',
   'hard-parts': 'solid',
+  explain: 'solid',
 };
 
 /** The demo profile: only features that tested solid are on. */
@@ -95,6 +99,7 @@ export const FLAG_TEXT: Record<FlagId, { name: string; what: string }> = {
   'feature-panel': { name: 'Feature panel', what: 'Research panel with live numbers (popup, Research tools).' },
   labelling: { name: 'Labelling mode', what: 'The "Is this section hard to read?" question.' },
   'hard-parts': { name: 'Hard-parts map', what: 'Marks at the right edge where the page gets hard; early suggestions.' },
+  explain: { name: 'Explain this', what: 'Toolbar button, Alt+Shift+E and the Explain card (definitions and Gemini Nano).' },
 };
 
 /** Missing or non-boolean entries become "on"; unknown keys are dropped. */

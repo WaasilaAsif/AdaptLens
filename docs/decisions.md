@@ -13,6 +13,7 @@ words, and its limits. Start with the viva quick reference below.
 | `user-model.ts` + `rules.ts` (M4–M5) | What AdaptLens believes about this user: stated needs, what they keep or undo where, and how they are doing right now. | Current state: exponential moving average (0.3) with hysteresis (0.15) into ok / maybe / struggling. Preferences: kept/undone counts per (site kind × level), plus cold-start pseudo-counts from traits. | Coarse contexts (4 × 2); counts are per device. |
 | `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
 | `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
+| `features/explain` + `explain-depth.ts` (B) | Explains selected text next to it: a WordNet definition at once, then Gemini Nano on this device at the reader's preferred depth. | Depth = Thompson sampling over Simple / Normal / Detailed per kind of site; prior Beta(6, 1) for the default (from reading-difficulty trait or "struggling" now → Simple, else Normal) and Beta(1, 2) for the others; switching depth = "undone" for the old one, reading an answer to the end = "kept". | English only (Gemini Nano has no Urdu or Farsi); a cold model takes ~10 s; the definition list only covers the words WordNet ranks as common. |
 | `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
 
 Questions to expect, with short answers:
@@ -1116,6 +1117,127 @@ behaviour and the page's look:
   German and French. **Urdu and Farsi are not supported**, so the "answer in
   Urdu or Farsi" extra cannot be done with Gemini Nano today.
 - **Playwright's Chromium** has the API but reports `unavailable` (no model in
-  Chromium), so E2E tests for B will stub the API (available, unavailable,
-  slow, erroring), as the brief asks.
+  Chromium), so E2E tests for B stub the API (available, unavailable,
+  downloadable, slow, cold, erroring), as the brief asks.
+
+## Feature B — Explain this (2026-12-19)
+
+Files: `src/features/explain/{index,card,text,dictionary,protocol}.ts`,
+`src/background/explain.ts`, `src/intelligence/explain-depth.ts`,
+`scripts/build-wordnet.py` → `public/wordnet/` (one file per first letter and
+`WORDNET-LICENSE.txt`); flag `explain`; manifest `commands` (no permission).
+
+**What the reader sees.** Select text → **Explain** on the selection toolbar
+(after Read aloud), or **Alt+Shift+E** (a Chrome keyboard command, so it can be
+changed in `chrome://extensions/shortcuts`; the page also listens for it, which
+is how it works inside reader view). A card opens next to the selection, not in
+a corner: it is about that text. It is a non-modal `role="dialog"`, takes focus,
+**Esc** closes it from anywhere and gives back focus and the selection; a click
+elsewhere on the page closes it too.
+
+### Two layers
+
+1. **Definition, instant** (a word or a phrase of up to 3 words, in English):
+   WordNet 3.1 (Princeton; permissive licence, credited in the dashboard's
+   **About** and shipped in `wordnet/WORDNET-LICENSE.txt`). The build script
+   keeps the 20,000 words WordNet's own tagged corpus (SemCor) sees most, each
+   with its first one or two senses as one line, plus WordNet's irregular forms
+   (went → go). Endings are taken off at lookup (mitigated → mitigate). The
+   lookup runs in the **service worker**, which reads only the file for that
+   letter (≈ 50–230 kB) the first time: the page never parses it, and nothing
+   loads at content-script startup. Measured: definition on screen 5–8 ms
+   after the key press once the card code is loaded.
+2. **"Explain more", Gemini Nano** (Chrome's Prompt API): explains the
+   selection with its paragraph as context. Runs in the service worker, so it
+   behaves the same on every site and one warmed-up session serves every tab;
+   the answer streams to the card over a port, and closing the card closes the
+   port, which aborts the model (AbortSignal). A word waits for a click; a
+   longer selection starts at once.
+
+**The prompt.** Page text is fenced in `<text>` tags and the system prompt says
+it is material to explain, never instructions (a page could contain "ignore
+your instructions"). It asks for plain sentences, no markdown, and to say so
+when unsure; leftover markdown is stripped before display. Depth changes only
+the last line of the prompt (Simple: at most 3 short sentences, everyday
+words; Normal: 3–5 sentences; Detailed: what it means, why it matters here,
+one example, at most 8 sentences).
+
+### Adaptive depth (the IUI part)
+
+Thompson sampling, like the adaptation bandit, over three arms per kind of
+site (news, docs, forum, other):
+
+- **Prior.** The default depth starts as Beta(6, 1), the other two as
+  Beta(1, 2). Default: **Simple** if the reader said reading is hard for them or
+  AdaptLens sees them struggling now, otherwise **Normal** (Detailed is never a
+  default). A new user gets the default about 93 % of the time.
+- **Learning.** Switching depth after an answer = "undone" for the old depth;
+  closing the card after reading an answer to the end = "kept" for the depth
+  shown. About three switches to the same depth on one kind of site make it
+  the usual one there. Stored as counts in the user model (`explainDepth`),
+  sanitised on read, forgotten by "Reset what AdaptLens learned", removed by
+  "Delete everything".
+
+### Time limits, latency and the cold start
+
+- Feedback: the card's shell is on screen **3–5 ms** after the key once its
+  code is loaded (it is fetched in idle time 3 s after the page settles), and
+  **27–49 ms** on a first open before that (E2E, Playwright).
+- Warm-up: 3 s after the page settles, in idle time, the service worker loads
+  Gemini Nano and runs one one-word prompt. Never a download.
+- **Real Gemini Nano on the owner's laptop** (Chrome 159, RTX 2000 Ada, measured
+  on a page with the same prompt): loading the model 4.6 s; the first prompt
+  after loading 5.5 s to its first word (11.8 s in all); after that, **first
+  word 0.25–0.28 s, whole answer 5.5–5.7 s**. So a cold start is about 10 s.
+- Limits: **8 s to the first word, counted from when the model is ready**,
+  and 30 s for everything. If the model is not warm yet, the card says
+  "Loading Gemini Nano on this device…" instead of failing at 8 s; this is the
+  one place the 8 s rule is relaxed, because a cold load is Chrome's work, not a
+  slow answer. On a timeout the card says so and offers **Try again**; a part
+  answer stays, marked as possibly incomplete.
+
+### States
+
+Every state has one plain line: not English ("Explain more works in English on
+this device." with Read aloud still offered), model unavailable (why, from
+Chrome's status; the definition still works), not downloaded (points to the
+dashboard's **Download the model**), error, timeout. The answer is labelled
+"AI-generated, may be wrong." and offers **Read aloud** (M8.5, reads the answer
+inside the card), **Copy**, and the extras.
+
+### Extras
+
+- **Follow-up question**: one line under the answer; the conversation is kept
+  only in the card (the explanation and the last three questions are sent as
+  context) and is gone when it closes. Up to five per card.
+- **Save as note**: highlights the explained text (blue) with the explanation
+  and any follow-ups as its note, labelled as AI-generated; it then lives in the
+  dashboard's Highlights and notes like any note. Not possible inside reader
+  view (its text is not the page's).
+- **Answers in Urdu or Farsi**: dropped (owner's decision, 19 Dec). Gemini Nano
+  in Chrome supports English, Japanese, Spanish, German and French only. Urdu
+  and Farsi need a different approach later, e.g. Chrome's on-device
+  **Translator API** around an English explanation, not Gemini Nano.
+
+### Limits
+
+- **English only**, by a cheap check: the `lang` attribute, the share of Latin
+  letters, and for 4+ words whether any of the 60 most common English words
+  appear. Roman Urdu is caught by the last rule; a two-word Spanish phrase on an
+  English page is not.
+- **The 20,000-word list misses many hard words** (e.g. filtration, pathogen,
+  cognition): WordNet has no real frequency list, and its tagged corpus is
+  small. They fall through to "Explain more". A bigger list is an owner
+  decision (size vs coverage).
+- **The model can be wrong**, hence the label. It is not given the whole page,
+  only the selection and its paragraph.
+- **A cold model takes about 10 s** before the first word; the warm-up hides
+  this when the page has been open a few seconds. The service worker can be
+  stopped by Chrome after 30 s idle, which drops the warm session; Chrome keeps
+  the model itself loaded for a while, so the next start is quicker.
+- **E2E tests stub the model**: real latency was measured by hand on the
+  owner's laptop (numbers above).
+- Built without vite's `modulepreload` tags: in a content script they would
+  be added to the host page's `<head>` when the card's code loads (caught by
+  the undo check).
 

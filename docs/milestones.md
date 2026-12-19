@@ -278,3 +278,24 @@ New sample `sample-pages/long-article.html`.
 - Found: Gemini Nano supports English, Japanese, Spanish, German and French only (no Urdu or Farsi yet).
 - Stopped after step 0 for the owner's go-ahead.
 
+## Feature B — Explain this (2026-12-19)
+
+- Explain card next to the selection: toolbar button (after Read aloud), Alt+Shift+E (also a Chrome keyboard
+  command), works in reader view; `role="dialog"`, Esc closes from anywhere and gives back focus and selection.
+- Layer 1: WordNet 3.1 definitions (20,000 words, per-letter files in `public/wordnet/`, built by
+  `scripts/build-wordnet.py`), looked up in the service worker; licence shipped and credited in the dashboard's new
+  **About** section.
+- Layer 2: Gemini Nano in the service worker, streamed over a port; warm-up in idle time; 8 s to the first word
+  (from model ready), 30 s total; closing cancels. "Loading Gemini Nano…" on a cold start.
+- Adaptive depth Simple / Normal / Detailed (Thompson sampling per site kind, `explain-depth.ts`), stored as
+  `explainDepth` in the user model.
+- Read aloud, Copy, "AI-generated, may be wrong."; plain lines for not English, unavailable, not downloaded, error,
+  timeout. Extras: follow-up questions (kept only in the card) and Save as note. Urdu/Farsi answers dropped.
+- Build: `modulePreload: false` so loading the card's code adds nothing to the page's `<head>`.
+- Toolbar radius 12 → 8 px (design rules).
+- Tests: unit 293 (new `explain.test.ts`); E2E 75 (new `explain.spec.ts`, 12 tests with a stubbed model:
+  available, unavailable, downloadable, slow, cold, erroring, mid-answer close; plus About in `dashboard.spec.ts`).
+
+**Known issues:** the 20,000-word list misses many technical words (they fall through to Explain more); a cold
+model takes about 10 s; Save as note doesn't work inside reader view; English only.
+

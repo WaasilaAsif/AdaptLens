@@ -1,5 +1,6 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
 import {
+  EXPLAIN_DEPTHS,
   FLAG_ISSUES,
   HIGHLIGHT_COLOURS,
   INTERVENTION_IDS,
@@ -8,6 +9,7 @@ import {
   type ActivityEvent,
   type Annotations,
   type ElementFlag,
+  type ExplainDepth,
   type FlagIssue,
   type HighlightColour,
   type PageHighlight,
@@ -289,7 +291,24 @@ export function migrateUserModel(stored: unknown): StoredUserModel {
     }
   }
 
-  return { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
+  const explainDepth: NonNullable<StoredUserModel['explainDepth']> = {};
+  if (isRecord(raw.explainDepth)) {
+    for (const category of SITE_CATEGORIES) {
+      const depths = raw.explainDepth[category];
+      if (!isRecord(depths)) continue;
+      const clean: Partial<Record<ExplainDepth, PreferenceCounts>> = {};
+      for (const depth of EXPLAIN_DEPTHS) {
+        const counts = depths[depth];
+        if (isRecord(counts)) clean[depth] = { kept: countOrZero(counts.kept), undone: countOrZero(counts.undone) };
+      }
+      if (Object.keys(clean).length > 0) explainDepth[category] = clean;
+    }
+  }
+
+  const model: StoredUserModel = { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
+  // Only present once something was learned, so older models keep their exact shape.
+  if (Object.keys(explainDepth).length > 0) model.explainDepth = explainDepth;
+  return model;
 }
 
 export async function getUserModel(): Promise<StoredUserModel> {
@@ -327,7 +346,7 @@ export function onUserModelChanged(listener: (model: StoredUserModel) => void): 
  * user's own answers, changed on their own form.
  */
 export async function resetLearning(): Promise<void> {
-  await updateUserModel((model) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
+  await updateUserModel(({ explainDepth: _forgotten, ...model }) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
   await removeItem('activity');
 }
 

@@ -21,9 +21,9 @@ const CARD = 'note-card';
 const BAR_CSS = TOKENS_CSS + `
   .bar {
     position: fixed; z-index: 2147483647; display: flex; gap: 4px; padding: 4px;
-    background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
   }
-  button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+  button { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 6px; }
 `;
 
 const COLOUR_SWATCH: Record<HighlightColour, string> = {
@@ -52,6 +52,8 @@ export interface ToolbarHandlers {
   onNote: () => void;
   /** Left out when read aloud cannot work here (no speech API), so the button is not shown. */
   onReadAloud?: () => void;
+  /** Left out when Explain is switched off (feature B). */
+  onExplain?: () => void;
 }
 
 /** Shows the toolbar above a selection's rectangle (viewport coordinates). */
@@ -69,6 +71,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
     ['Add note', handlers.onNote, 'note-selection'],
   ];
   if (handlers.onReadAloud) actions.push(['Read aloud', handlers.onReadAloud, 'read-aloud-selection']);
+  if (handlers.onExplain) actions.push(['Explain', handlers.onExplain, 'explain-selection']);
   for (const [text, action, testId] of actions) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -86,7 +89,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
   // Above the selection when there is room, otherwise below it; inside the window.
   const height = 42;
   const top = rect.top - height - 8 >= 8 ? rect.top - height - 8 : rect.bottom + 8;
-  const left = Math.min(Math.max(8, rect.left), window.innerWidth - (handlers.onReadAloud ? 310 : 200));
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - bar.offsetWidth - 16);
   bar.style.top = `${Math.round(top)}px`;
   bar.style.left = `${Math.round(left)}px`;
 }

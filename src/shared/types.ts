@@ -160,6 +160,10 @@ export type ActingBucket = 'maybe' | 'struggling';
 /** Where an outcome was learned: kind of site and how much the reader was struggling. */
 export type ContextKey = `${SiteCategory}/${ActingBucket}`;
 
+/** How much the Explain card says (feature B): learned per kind of site. */
+export type ExplainDepth = 'simple' | 'normal' | 'detailed';
+export const EXPLAIN_DEPTHS: readonly ExplainDepth[] = ['simple', 'normal', 'detailed'];
+
 export interface StoredUserModel {
   version: 2;
   traits: Trait[];
@@ -173,6 +177,11 @@ export interface StoredUserModel {
    * that adaptation itself, on every tab.
    */
   options: Partial<InterventionOptions>;
+  /**
+   * Explain card (feature B): how often each depth was kept or switched away
+   * from, per kind of site. Optional so older stored models stay valid.
+   */
+  explainDepth?: Partial<Record<SiteCategory, Partial<Record<ExplainDepth, PreferenceCounts>>>>;
 }
 
 /**

@@ -71,6 +71,7 @@ adaptlens/
 │   │   ├── annotations/         # M8: highlights, notes, flag-an-element
 │   │   ├── read-aloud/          # M8.5: read selected text aloud (on-device voices)
 │   │   ├── hard-parts/          # A: hard-parts map (paragraph scoring, rail, early suggestions)
+│   │   ├── explain/             # B: Explain card (WordNet definitions, Gemini Nano on-device, adaptive depth)
 │   │   ├── audit/               # M9: axe-core runner + scoring
 │   │   ├── ai/                  # M10: simplification, alt text
 │   │   ├── captions/            # M11
@@ -134,6 +135,7 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | **M8 Annotations** | Planned | Highlights and notes saved per page, flag-an-element tool for accessibility issues |
 | **M8.5 Read aloud** | Done | Select text → "Read aloud" button (or Alt+Shift+R); on-device voices only, with speed, pitch, voice (grouped by language, Try voice) and pause/stop; each sentence is highlighted while it is read; also works in reader view and from the keyboard |
 | **A Hard-parts map** | Done (19 Dec) | Marks at the right edge where the page gets hard (sentence length, word length, packing, page difficulty); click or Enter jumps there; the reason on hover; read parts turn grey; listed in the feature panel; a hard part just ahead can lead to a suggestion (never an automatic change). Known issues: English-only scoring; on edge-to-edge text the marks cover a few pixels. |
+| **B Explain this** | Done (19 Dec) | Select text → **Explain** (or Alt+Shift+E, also in reader view): a card next to it with a WordNet 3.1 definition at once, and "Explain more" from Gemini Nano running on this device, streamed, at a depth (Simple / Normal / Detailed) learned per kind of site. Read aloud, Copy, follow-up questions, Save as note. Credits and licence in the dashboard's About. Known issues: English only; the 20,000-word list misses many technical words; a cold model takes about 10 s. |
 | **M9 Audit dashboard** | Planned | axe-core WCAG audit per site, accessibility score, flagged issues grouped per site, exportable report |
 | **M10 On-device AI** | Planned | Text simplification shown beside the original, generated alt text for unlabelled images (marked auto-generated) |
 | **M11 Captions** | Stretch | Live captions for uncaptioned video |

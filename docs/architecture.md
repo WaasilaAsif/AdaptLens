@@ -231,6 +231,7 @@ starts.
 | `tests/sites/` | Real-site breakage check (`npm run check:sites`), writes `docs/breakage-report.md` |
 | `src/features/annotations/` | M8: anchoring, highlights (CSS Custom Highlight API), selection toolbar, note card, flag picker |
 | `src/features/hard-parts/` | Feature A: `score.ts` (paragraph difficulty, pure), `map.ts` (the rail), `index.ts` (idle-time scoring, read state, `hardPartAhead()` for the engine) |
+| `src/features/explain/` + `src/background/explain.ts` | Feature B: `index.ts` (shortcut, toolbar hook, idle warm-up; loads the card with `import()`), `card.ts` (the dialog), `text.ts` (English check, word forms, prompt, pure), `dictionary.ts` (WordNet lookup), `protocol.ts` (port messages). The service worker reads `wordnet/<letter>.json` and runs Gemini Nano, streaming answers over a port; `src/intelligence/explain-depth.ts` learns the depth. |
 | `src/features/read-aloud/` | M8.5: sentences + Ranges, on-device voices, player, sentence highlight, controls card (see its README) |
 | `src/features/*/README.md` | Placeholders for M9–M13 |
 

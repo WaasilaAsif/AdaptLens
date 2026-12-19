@@ -27,6 +27,8 @@ write a short note under the table, e.g. `5.3 F: badge stayed blue`.
 | **Screen reader** / "announced" | Narrator, built into Windows: **Ctrl+Win+Enter** turns it on and off. "Announced" means Narrator **speaks it out loud** (nothing appears in a terminal or console). Turn your sound on. If you can't use sound, skip these rows and write "no sound". |
 | **Rail** | The slim strip at the right edge of the page, just left of the scroll bar, where the hard-parts map draws its violet marks (feature A). |
 | **Hover** | Rest the mouse pointer on something without clicking. |
+| **Explain card** | The small box that opens right under (or above) the text you selected when you press **Explain** or **Alt+Shift+E** (feature B). |
+| **Gemini Nano** | The AI model built into Chrome. It runs on your laptop; AdaptLens's "Explain more" uses it. |
 | **Console check** | F12 → Console, paste `document.querySelector('[data-adaptlens-style], adaptlens-ui')` → Enter. `null` means AdaptLens left nothing on the page. |
 
 Times: the whole script takes about **2.5–3 hours**. Phases 1–5 ≈ 60 min,
@@ -741,6 +743,39 @@ monitor, so the pages scroll).
 
 ---
 
+## Phase B — Explain this (feature B) — 15 min
+
+Same setup as phase A, in your normal Chrome (it has Gemini Nano). Open the
+dense article and **wait 5 seconds** before the first step (AdaptLens loads
+the model in the background).
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| B.1 | Double-click the word **sedimentation** (paragraph 1). | The toolbar shows **Highlight, Add note, Read aloud, Explain**. | [ ] | [ ] |
+| B.2 | Click **Explain**. | The toolbar goes; the Explain card opens right under the word, at once. It shows **sedimentation** *noun*, a one-line meaning and "Definition from WordNet 3.1." Below: **Depth** (Simple / Normal / Detailed) and **Explain more**. | [ ] | [ ] |
+| B.3 | Click **Explain more**. | Grey lines appear for a moment, then the explanation writes itself in, word by word, within about a second, and finishes in about 6 seconds. Under it: "AI-generated, may be wrong." and **Read aloud**, **Copy**, **Save as note**, and a box **Ask a follow-up question**. | [ ] | [ ] |
+| B.4 | Click **Simple**. | A new, shorter, plainer explanation is written in its place. | [ ] | [ ] |
+| B.5 | Click **Read aloud**. | The explanation is read out; the read-aloud card appears bottom-right. Press **Esc** twice (stop reading, close the card). | [ ] | [ ] |
+| B.6 | Select the whole first sentence of paragraph 2 with the mouse, click **Explain**. | No definition (it is a sentence); the explanation starts by itself. | [ ] | [ ] |
+| B.7 | In **Ask a follow-up question** type `why does that matter?` and press **Enter**. | Your question appears in bold under the explanation, and the answer is written in below it. | [ ] | [ ] |
+| B.8 | Click **Save as note**, then **Close**. Open the dashboard → Highlights and notes. | The button said "Saved as note". The sentence is highlighted blue on the page; the dashboard lists it with a note starting "Explained by Gemini Nano (AI-generated, may be wrong)". | [ ] | [ ] |
+| B.9 | Keyboard only: select a word with **Shift+arrow keys** (click at the start of a word first), press **Alt+Shift+E**. | The card opens and has a violet focus ring. **Tab** goes to Close, then the depth (arrow keys change it), then the buttons. **Esc** closes the card and the word is still selected. | [ ] | [ ] |
+| B.10 | Popup → Reader view **On**. Select a word inside reader view, press **Alt+Shift+E**. | The card opens on top of reader view. **Esc** closes only the card; reader view stays. Close reader view. | [ ] | [ ] |
+| B.11 | Press **Alt+Shift+E** with nothing selected. | One line bottom-right: "Select a word or a passage first, then press Explain." | [ ] | [ ] |
+| B.12 | Open the card on a word, then press **Alt+Shift+Z**. | The card closes with everything else. | [ ] | [ ] |
+| B.13 | Dashboard `#developer` → untick **Explain this**. Select a word. | No **Explain** button; Alt+Shift+E does nothing. Tick it again. | [ ] | [ ] |
+| B.14 | Narrator on. Open the card on a word, click **Explain more**. Narrator off. | Narrator reads the card's title and the word, then says "Explaining…" and "Explanation ready." | [ ] | [ ] |
+| B.15 | Dashboard → **About**. Click **WordNet licence**. | The Princeton WordNet 3.1 licence opens in a new view. | [ ] | [ ] |
+
+**First use after a while** (cold model). Do this once, right after starting
+Chrome:
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| B.16 | Restart Chrome. Open the dense article and **at once** (within 2 s) select a sentence and press **Alt+Shift+E**. | The card says "Loading Gemini Nano on this device (first use after a while)…" for up to about 10 seconds, then the explanation comes. No error. Write the time you counted in the notes. | [ ] | [ ] |
+
+---
+
 ## Phase 15 — Automated tests (before every commit)
 
 ```powershell
@@ -762,8 +797,8 @@ python ml/train.py --selftest
 | # | Expected | W | F |
 |---|---|---|---|
 | 15.1 | Typecheck: no output. | [ ] | [ ] |
-| 15.2 | Unit tests: 272 passed. | [ ] | [ ] |
-| 15.3 | E2E: 62 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
+| 15.2 | Unit tests: 293 passed. | [ ] | [ ] |
+| 15.3 | E2E: 75 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
 
 What they cover:

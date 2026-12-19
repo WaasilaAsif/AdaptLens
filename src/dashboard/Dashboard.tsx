@@ -101,6 +101,7 @@ export function Dashboard() {
       <LabelledData />
       <OnDeviceAi />
       <YourData />
+      <About />
       {developer && <Developer />}
     </main>
     </div>
@@ -218,6 +219,7 @@ const DASHBOARD_SECTIONS: [string, string][] = [
   ['labels-heading', 'Labelled data'],
   ['ai-heading', 'On-device AI'],
   ['data-heading', 'Your data'],
+  ['about-heading', 'About'],
 ];
 
 const CONTEXT_NAMES: Record<ActingBucket, string> = {
@@ -592,6 +594,31 @@ function OnDeviceAi() {
       <p role="status" aria-live="polite" data-testid="ai-progress">
         {progress !== null ? `Downloading: ${Math.round(progress * 100)} %` : note}
       </p>
+    </section>
+  );
+}
+
+/** Credits for what AdaptLens bundles, with the licence texts shipped inside the extension. */
+function About() {
+  const file = (path: string) => chrome.runtime.getURL(path);
+  return (
+    <section aria-labelledby="about-heading" data-testid="about">
+      <h2 id="about-heading">About</h2>
+      <ul className="muted">
+        <li>
+          Word definitions in Explain come from WordNet 3.1, © 2011 Princeton University (
+          <a href={file('wordnet/WORDNET-LICENSE.txt')} data-testid="wordnet-licence">
+            WordNet licence
+          </a>
+          ).
+        </li>
+        <li>"Explain more" uses Gemini Nano, the model built into Chrome. It runs on this device.</li>
+        <li>
+          Fonts: Atkinson Hyperlegible Next (
+          <a href={file('licenses/OFL-AtkinsonHyperlegibleNext.txt')}>SIL Open Font Licence</a>) and OpenDyslexic (
+          <a href={file('licenses/OFL-OpenDyslexic.txt')}>SIL Open Font Licence</a>).
+        </li>
+      </ul>
     </section>
   );
 }

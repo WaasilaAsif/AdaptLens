@@ -1,6 +1,8 @@
 // Typed messages between the content script, extension pages and the service worker.
 // Every message has a `type`; ResponseFor maps each type to what the receiver replies.
 import { INTERVENTION_IDS, type InterventionId, type InterventionState } from './types';
+import type { Definition } from '../features/explain/dictionary';
+import type { AiStatus } from './on-device-ai';
 
 // ---------------------------------------------------------------------------
 // Messages handled by the service worker (sent with chrome.runtime.sendMessage).
@@ -10,7 +12,13 @@ export type Message =
   | { type: 'CONTENT_READY'; url: string }
   | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean }
   /** Low-vision magnification for the sender's tab; null gives zoom back to the user. */
-  | { type: 'SET_PAGE_ZOOM'; percent: number | null };
+  | { type: 'SET_PAGE_ZOOM'; percent: number | null }
+  /** Explain card, layer 1: a short definition for a word or short phrase. */
+  | { type: 'DEFINE_WORD'; text: string }
+  /** Explain card: can Gemini Nano answer right now? */
+  | { type: 'AI_STATUS' }
+  /** Explain switched on: load the model in idle time (never downloads it). */
+  | { type: 'AI_WARM_UP' };
 
 export type MessageType = Message['type'];
 
@@ -19,9 +27,12 @@ export interface ResponseFor {
   CONTENT_READY: { ok: true };
   SET_BADGE: { ok: true };
   SET_PAGE_ZOOM: { ok: boolean };
+  DEFINE_WORD: { definition: Definition | null };
+  AI_STATUS: { status: AiStatus };
+  AI_WARM_UP: { ok: boolean };
 }
 
-const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE', 'SET_PAGE_ZOOM'];
+const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE', 'SET_PAGE_ZOOM', 'DEFINE_WORD', 'AI_STATUS', 'AI_WARM_UP'];
 
 /**
  * Runtime check before trusting a message. chrome.runtime messages are typed `any`,
@@ -34,7 +45,11 @@ export function isMessage(value: unknown): value is Message {
 
   switch (candidate.type) {
     case 'PING':
+    case 'AI_STATUS':
+    case 'AI_WARM_UP':
       return true;
+    case 'DEFINE_WORD':
+      return typeof candidate.text === 'string' && candidate.text.length <= 200;
     case 'CONTENT_READY':
       return typeof candidate.url === 'string';
     case 'SET_BADGE':
@@ -73,6 +88,8 @@ export type TabMessage =
   | { type: 'START_FLAGGING' }
   /** Panic button (demo phase): undo everything AdaptLens shows on the page, at once. */
   | { type: 'RESTORE_PAGE' }
+  /** The "Explain the selection" keyboard command (chrome://extensions/shortcuts). */
+  | { type: 'EXPLAIN_SELECTION' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -88,6 +105,7 @@ export type TabResponseFor = {
   GET_INTERVENTIONS: InterventionState;
   START_FLAGGING: { ok: boolean };
   RESTORE_PAGE: InterventionState & { ok: boolean };
+  EXPLAIN_SELECTION: { ok: boolean };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -104,6 +122,7 @@ export function isTabMessage(value: unknown): value is TabMessage {
     case 'GET_INTERVENTIONS':
     case 'START_FLAGGING':
     case 'RESTORE_PAGE':
+    case 'EXPLAIN_SELECTION':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (

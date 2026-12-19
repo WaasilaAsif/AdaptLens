@@ -202,3 +202,13 @@ test('the On-device AI line says whether Chrome\'s model can run here (feature B
   await expect(dashboard.getByTestId('ai-download')).toHaveCount(state === 'downloadable' ? 1 : 0);
   await dashboard.close();
 });
+
+test('About credits WordNet and links its licence inside the extension', async () => {
+  const dashboard = await handle.context.newPage();
+  await dashboard.goto(extensionPage(handle.extensionId, 'dashboard'));
+  await expect(dashboard.getByTestId('about')).toContainText('WordNet 3.1, © 2011 Princeton University');
+  const href = await dashboard.getByTestId('wordnet-licence').getAttribute('href');
+  const licence = await dashboard.evaluate(async (url) => (await fetch(url!)).text(), href);
+  expect(licence).toContain('WordNet 3.1 Copyright 2011 by Princeton University');
+  await dashboard.close();
+});

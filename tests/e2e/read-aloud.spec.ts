@@ -270,7 +270,8 @@ test('the selection toolbar (M8) has a Read aloud button that reads the selectio
   await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   const toolbar = page.locator('adaptlens-ui[data-adaptlens-host="selection-toolbar"]').getByRole('toolbar');
-  await expect(toolbar.getByRole('button')).toHaveText(['Highlight', 'Add note', 'Read aloud']);
+  // Explain (feature B) comes after Read aloud.
+  await expect(toolbar.getByRole('button')).toHaveText(['Highlight', 'Add note', 'Read aloud', 'Explain']);
 
   await toolbar.getByRole('button', { name: 'Read aloud' }).click();
   await expect(card(page)).toBeVisible();

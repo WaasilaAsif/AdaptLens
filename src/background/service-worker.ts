@@ -4,6 +4,7 @@
 import { badgeLook, type BadgeState } from '../shared/badge';
 import { forgetZoom, releaseOrphanedZoom, setPageZoom } from './zoom';
 import { isMessage, type Message, type ResponseFor } from '../shared/messages';
+import { aiStatus, defineWord, EXPLAIN_PORT, isExplainRequest, streamAnswer, warmUp } from './explain';
 
 const ONBOARDING_PATH = 'src/onboarding/index.html';
 
@@ -38,8 +39,28 @@ async function handleMessage(
       return { ok: true };
     case 'SET_PAGE_ZOOM':
       return { ok: await setPageZoom(sender.tab?.id, message.percent) };
+    case 'DEFINE_WORD':
+      return { definition: await defineWord(message.text) };
+    case 'AI_STATUS':
+      return { status: await aiStatus() };
+    case 'AI_WARM_UP':
+      return { ok: await warmUp() };
   }
 }
+
+// Explain card (feature B): one port per answer; the page disconnects it to cancel.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== EXPLAIN_PORT) return;
+  port.onMessage.addListener((request: unknown) => {
+    if (isExplainRequest(request)) void streamAnswer(port, request);
+  });
+});
+
+// "Explain the selection" from chrome://extensions/shortcuts (Alt+Shift+E by default).
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (command !== 'explain-selection' || tab?.id === undefined) return;
+  chrome.tabs.sendMessage(tab.id, { type: 'EXPLAIN_SELECTION' }).catch(() => undefined);
+});
 
 void releaseOrphanedZoom();
 chrome.tabs.onRemoved.addListener((tabId) => void forgetZoom(tabId));
