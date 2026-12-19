@@ -25,7 +25,7 @@ export interface SuggestionHandlers {
   onIgnore: () => void;
 }
 
-const CSS = `.card { right: 16px; bottom: 16px; }`;
+const CSS = '';
 
 let removeShortcut: (() => void) | null = null;
 

@@ -8,39 +8,33 @@ import type { FeatureVector } from '../sensing/features';
 import type { Prediction } from '../prediction';
 import type { Decision } from '../../intelligence/controller';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
+import { registerFonts } from '../interventions/fonts';
+import { TOKENS_CSS } from './ui-kit';
 
 const KEY = 'debug-panel';
 
-const CSS = `
+// Top-right: the bottom-right corner is for suggestions, and the left side is
+// where most pages put their text.
+const CSS = TOKENS_CSS + `
   .panel {
-    position: fixed; left: 12px; bottom: 12px; z-index: 2147483646;
-    width: 340px; max-height: 70vh; overflow: auto;
-    font: 12px/1.4 system-ui, sans-serif; color: #111; background: #fff;
-    border: 1px solid #555; border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
-    padding: 8px 10px;
+    position: fixed; right: 12px; top: 12px; z-index: 2147483646;
+    width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto;
+    font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px;
+    box-shadow: var(--shadow); padding: 10px 12px;
   }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  h2 { font-size: 13px; margin: 0; }
-  button { font: inherit; padding: 2px 8px; border: 1px solid #555; border-radius: 4px; background: #f3f3f3; color: #111; cursor: pointer; }
-  button:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
+  h2 { font-size: 14px; margin: 0; display: flex; align-items: center; gap: 6px; color: var(--lens); }
+  h2::before { content: ''; width: 9px; height: 9px; border: 2.5px solid currentColor; border-radius: 50%; }
+  button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  th, td { text-align: left; padding: 2px 4px; border-bottom: 1px solid #e3e3e3; vertical-align: middle; }
+  th, td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .bar { width: 70px; height: 8px; background: #e6e6e6; border-radius: 4px; overflow: hidden; }
-  .bar > span { display: block; height: 100%; background: #1a5fd0; }
-  .meta { margin: 4px 0 0; color: #444; }
-  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; padding: 6px; background: #f2f6fd; border-radius: 6px; }
-  dl.prediction dt { font-weight: 600; }
+  .bar { width: 70px; height: 6px; background: var(--lens-soft); border-radius: 3px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--lens); }
+  .meta { margin: 4px 0 0; color: var(--muted); }
+  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; padding: 8px; background: var(--lens-soft); border-radius: 10px; }
+  dl.prediction dt { font-weight: 700; }
   dl.prediction dd { margin: 0; font-variant-numeric: tabular-nums; }
-  @media (prefers-color-scheme: dark) {
-    .panel { background: #1e1e1e; color: #eee; border-color: #999; }
-    button { background: #333; color: #eee; border-color: #999; }
-    th, td { border-color: #3a3a3a; }
-    .meta { color: #bbb; }
-    .bar { background: #444; }
-    .bar > span { background: #7fb0ff; }
-    dl.prediction { background: #263042; }
-  }
 `;
 
 function formatValue(value: number): string {
@@ -53,7 +47,8 @@ function build(root: ShadowRoot): void {
   style.textContent = CSS;
 
   const panel = document.createElement('section');
-  panel.className = 'panel';
+  panel.className = 'panel al';
+  registerFonts();
   panel.setAttribute('role', 'region');
   panel.setAttribute('aria-labelledby', 'title');
 

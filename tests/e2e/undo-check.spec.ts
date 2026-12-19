@@ -32,6 +32,8 @@ const VARIANTS: { id: string; label: string; options?: Record<string, unknown> }
   { id: 'reading-ruler', label: 'reading ruler' },
   { id: 'low-vision', label: 'low vision: dark 150%' },
   { id: 'low-vision', label: 'low vision: yellow 250%', options: { theme: 'yellow-on-black', zoomPercent: 250 } },
+  { id: 'migraine', label: 'migraine: dim, tint, dim images' },
+  { id: 'migraine', label: 'migraine: soft, strong tint', options: { tone: 'soft', warmthPercent: 40, dimImages: false } },
   { id: 'reader-view', label: 'reader view' },
 ];
 

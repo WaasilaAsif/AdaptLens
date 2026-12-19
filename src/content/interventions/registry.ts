@@ -10,6 +10,7 @@ import { INTERVENTION_IDS, SHARED_IDS } from '../../shared/types';
 import { mergeOptions, type Intervention } from './contract';
 import { focusMode } from './focus-mode';
 import { lowVision } from './low-vision';
+import { migraineMode } from './migraine';
 import { readingProfile } from './profiles';
 import { readerView } from './reader-view';
 import { readingRuler } from './reading-ruler';
@@ -21,6 +22,7 @@ export const interventions: Registry = {
   'focus-mode': focusMode,
   'reading-ruler': readingRuler,
   'low-vision': lowVision,
+  migraine: migraineMode,
   'reader-view': readerView,
 };
 

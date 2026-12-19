@@ -10,6 +10,9 @@ import type { FontChoice } from '../../shared/types';
 const ATKINSON = 'AdaptLens Atkinson Hyperlegible';
 const OPEN_DYSLEXIC = 'AdaptLens OpenDyslexic';
 
+/** Font of AdaptLens's own on-page cards: the same legible face as the extension pages. */
+export const UI_FONT = `"${ATKINSON}", system-ui, "Segoe UI", sans-serif`;
+
 /** CSS font-family value for each choice; null keeps the page's own font. */
 export const FONT_STACKS: Record<FontChoice, string | null> = {
   page: null,

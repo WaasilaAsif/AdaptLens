@@ -28,6 +28,7 @@ export const ADAPTATION_NAMES: Record<InterventionId, string> = {
   'focus-mode': 'focus mode',
   'reading-ruler': 'the reading ruler',
   'low-vision': 'high-contrast mode',
+  migraine: 'migraine-friendly mode',
   'reader-view': 'reader view',
 };
 
@@ -37,6 +38,7 @@ export const ADAPTATION_EFFECTS: Record<InterventionId, string> = {
   'focus-mode': 'a page without ads, sidebars and pop-ups',
   'reading-ruler': 'a band that helps you keep your place',
   'low-vision': 'stronger contrast and bigger text',
+  migraine: 'calmer, dimmer colours and no moving content',
   'reader-view': 'just the article in a clean layout',
 };
 

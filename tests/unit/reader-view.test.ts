@@ -51,3 +51,11 @@ describe('reader view', () => {
     expect(container.innerHTML).toBe('<p>Hi <a>x</a></p><img src="a.png">');
   });
 });
+
+describe('reader view declines pages that are not articles', () => {
+  it('says "No article found" on the sample index (a list of links)', () => {
+    loadSample('index.html');
+    expect(toggleIntervention('reader-view', true)).toEqual({ ok: false, reason: 'No article found on this page.' });
+    undoAll();
+  });
+});

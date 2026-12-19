@@ -1,14 +1,29 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
-import type {
-  ActivityEvent,
-  InterventionId,
-  InterventionOptions,
-  LabelledSample,
-  Settings,
-  StorageShape,
-  StoredUserModel,
-  Trait,
+import {
+  FLAG_ISSUES,
+  HIGHLIGHT_COLOURS,
+  INTERVENTION_IDS,
+  SITE_CATEGORIES,
+  TRAITS,
+  type ActivityEvent,
+  type Annotations,
+  type ElementFlag,
+  type FlagIssue,
+  type HighlightColour,
+  type PageHighlight,
+  type AutomationLevel,
+  type ContextKey,
+  type InterventionId,
+  type InterventionOptions,
+  type LabelledSample,
+  type PreferenceCounts,
+  type Settings,
+  type SiteCategory,
+  type StorageShape,
+  type StoredUserModel,
+  type Trait,
 } from './types';
+import { DEFAULT_READ_ALOUD, sanitiseReadAloud, type ReadAloudSettings } from '../features/read-aloud/settings';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -17,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   debugPanel: false,
   labellingMode: false,
   labellingIntervalSec: 60,
+  selectionToolbar: true,
 };
 
 const DEFAULTS: StorageShape = {
@@ -25,6 +41,8 @@ const DEFAULTS: StorageShape = {
   labels: [],
   userModel: { version: 2, traits: [], preferences: {}, blocked: {}, options: {} },
   activity: [],
+  annotations: { highlights: [], flags: [] },
+  readAloud: DEFAULT_READ_ALOUD,
 };
 
 /** Every key AdaptLens stores (for export). */
@@ -75,18 +93,59 @@ export interface DataExport {
 export async function exportAllData(now = new Date()): Promise<DataExport> {
   const data = {} as Record<keyof StorageShape, unknown>;
   for (const key of STORAGE_KEYS) data[key] = await getItem(key);
-  const settings = { ...DEFAULT_SETTINGS, ...(data.settings as Partial<Settings>) };
-  const userModel = migrateUserModel(data.userModel as StoredUserModel);
-  return { format: DATA_EXPORT_FORMAT, exportedAt: now.toISOString(), data: { ...(data as StorageShape), settings, userModel } };
+  const settings = sanitiseSettings(data.settings);
+  const userModel = migrateUserModel(data.userModel);
+  const annotations = sanitiseAnnotations(data.annotations);
+  const readAloud = sanitiseReadAloud(data.readAloud);
+  return {
+    format: DATA_EXPORT_FORMAT,
+    exportedAt: now.toISOString(),
+    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Sanitising (M7). Storage is written only by AdaptLens, but a bug in an older
+// version, a hand-edited value (the test snippets) or a future format must
+// never crash or freeze a tab, so everything read back is checked.
+
+const AUTOMATION_LEVELS: readonly AutomationLevel[] = ['manual', 'suggest', 'automatic'];
+
+/** Upper bound for a learned count: keeps the Beta sampler fast and lets old habits fade in. */
+export const MAX_COUNT = 1000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function countOrZero(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_COUNT, Math.max(0, Math.round(value))) : 0;
 }
 
 /**
  * Settings are merged over the defaults so that settings saved by an older
- * version still get sensible values for fields added later.
+ * version still get sensible values for fields added later; fields with a
+ * wrong type or value fall back to their default.
  */
+export function sanitiseSettings(stored: unknown): Settings {
+  const raw = isRecord(stored) ? stored : {};
+  const pick = <K extends keyof Settings>(key: K, valid: (value: unknown) => boolean): Settings[K] =>
+    valid(raw[key]) ? (raw[key] as Settings[K]) : DEFAULT_SETTINGS[key];
+  return {
+    consented: pick('consented', (v) => typeof v === 'boolean'),
+    automationLevel: pick('automationLevel', (v) => AUTOMATION_LEVELS.includes(v as AutomationLevel)),
+    pausedSites: Array.isArray(raw.pausedSites)
+      ? [...new Set(raw.pausedSites.filter((site): site is string => typeof site === 'string' && site.length > 0))]
+      : [],
+    debugPanel: pick('debugPanel', (v) => typeof v === 'boolean'),
+    labellingMode: pick('labellingMode', (v) => typeof v === 'boolean'),
+    labellingIntervalSec: pick('labellingIntervalSec', (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1),
+    selectionToolbar: pick('selectionToolbar', (v) => typeof v === 'boolean'),
+  };
+}
+
 export async function getSettings(): Promise<Settings> {
-  const stored = await getItem('settings');
-  return { ...DEFAULT_SETTINGS, ...stored };
+  return sanitiseSettings(await getItem('settings'));
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
@@ -100,7 +159,7 @@ export function onSettingsChanged(listener: (settings: Settings) => void): () =>
   const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     const change = changes.settings;
     if (area !== 'local' || change === undefined) return;
-    listener({ ...DEFAULT_SETTINGS, ...(change.newValue as Partial<Settings> | undefined) });
+    listener(sanitiseSettings(change.newValue));
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
@@ -110,8 +169,18 @@ export function onSettingsChanged(listener: (settings: Settings) => void): () =>
 // Adaptations shared by all tabs. Every content script listens for changes,
 // so switching one on in the popup applies it to every open tab at once.
 
+/** Saved adaptations; unknown ids and non-object options are dropped (options are clamped when applied). */
 export async function getAdaptations(): Promise<Partial<InterventionOptions>> {
-  return getItem('adaptations');
+  return sanitiseAdaptations(await getItem('adaptations'));
+}
+
+export function sanitiseAdaptations(stored: unknown): Partial<InterventionOptions> {
+  const clean: Partial<InterventionOptions> = {};
+  if (!isRecord(stored)) return clean;
+  for (const id of INTERVENTION_IDS) {
+    if (isRecord(stored[id])) (clean as Record<string, unknown>)[id] = stored[id];
+  }
+  return clean;
 }
 
 /** Saves one adaptation as on (with its options) or removes it when options is null. */
@@ -131,7 +200,7 @@ export function onAdaptationsChanged(
   const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     const change = changes.adaptations;
     if (area !== 'local' || change === undefined) return;
-    listener((change.newValue as Partial<InterventionOptions> | undefined) ?? {});
+    listener(sanitiseAdaptations(change.newValue));
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
@@ -141,7 +210,8 @@ export function onAdaptationsChanged(
 // Labelled samples from labelling mode (pilot data for training, M4).
 
 export async function getLabels(): Promise<LabelledSample[]> {
-  return getItem('labels');
+  const stored = await getItem('labels');
+  return Array.isArray(stored) ? stored : [];
 }
 
 export async function addLabel(sample: LabelledSample): Promise<void> {
@@ -167,18 +237,51 @@ export function onLabelsChanged(listener: (labels: LabelledSample[]) => void): (
 // User model (M4): stated traits and learned preferences.
 
 /**
- * Fills in fields added after the model was first saved. Version 1 (M4) had
+ * Turns whatever is stored into a valid version-2 model. Version 1 (M4) had
  * per-category counts, but nothing wrote them before M5, so they are dropped.
+ * Unknown ids, categories and traits are dropped; counts become whole numbers
+ * from 0 to MAX_COUNT.
  */
-export function migrateUserModel(stored: Partial<StoredUserModel> | Record<string, unknown>): StoredUserModel {
-  const model = stored as Partial<StoredUserModel>;
-  return {
-    version: 2,
-    traits: model.traits ?? [],
-    preferences: model.version === 2 ? (model.preferences ?? {}) : {},
-    blocked: model.blocked ?? {},
-    options: model.options ?? {},
-  };
+export function migrateUserModel(stored: unknown): StoredUserModel {
+  const raw = isRecord(stored) ? stored : {};
+  const traits = Array.isArray(raw.traits) ? raw.traits.filter((t): t is Trait => TRAITS.includes(t as Trait)) : [];
+
+  const preferences: StoredUserModel['preferences'] = {};
+  if (raw.version === 2 && isRecord(raw.preferences)) {
+    for (const category of SITE_CATEGORIES) {
+      for (const bucket of ['maybe', 'struggling'] as const) {
+        const key: ContextKey = `${category}/${bucket}`;
+        const arms = raw.preferences[key];
+        if (!isRecord(arms)) continue;
+        const clean: Partial<Record<InterventionId, PreferenceCounts>> = {};
+        for (const id of INTERVENTION_IDS) {
+          const counts = arms[id];
+          if (isRecord(counts)) clean[id] = { kept: countOrZero(counts.kept), undone: countOrZero(counts.undone) };
+        }
+        if (Object.keys(clean).length > 0) preferences[key] = clean;
+      }
+    }
+  }
+
+  const blocked: StoredUserModel['blocked'] = {};
+  if (isRecord(raw.blocked)) {
+    for (const category of SITE_CATEGORIES) {
+      const ids = raw.blocked[category];
+      if (!Array.isArray(ids)) continue;
+      const clean = [...new Set(ids.filter((id): id is InterventionId => INTERVENTION_IDS.includes(id as InterventionId)))];
+      if (clean.length > 0) blocked[category as SiteCategory] = clean;
+    }
+  }
+
+  // Remembered options are checked again (clamped, enums) by each intervention when applied.
+  const options: Partial<InterventionOptions> = {};
+  if (isRecord(raw.options)) {
+    for (const id of INTERVENTION_IDS) {
+      if (isRecord(raw.options[id])) (options as Record<string, unknown>)[id] = raw.options[id];
+    }
+  }
+
+  return { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
 }
 
 export async function getUserModel(): Promise<StoredUserModel> {
@@ -204,7 +307,7 @@ export function onUserModelChanged(listener: (model: StoredUserModel) => void): 
   const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     const change = changes.userModel;
     if (area !== 'local' || change === undefined) return;
-    listener(migrateUserModel((change.newValue as StoredUserModel | undefined) ?? structuredClone(DEFAULTS.userModel)));
+    listener(migrateUserModel(change.newValue));
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
@@ -231,8 +334,20 @@ export function appendActivity(log: readonly ActivityEvent[], event: ActivityEve
   return [...log, event].slice(-MAX_ACTIVITY);
 }
 
+function isActivityEvent(value: unknown): value is ActivityEvent {
+  return (
+    isRecord(value) &&
+    typeof value.at === 'string' &&
+    typeof value.site === 'string' &&
+    typeof value.kind === 'string' &&
+    INTERVENTION_IDS.includes(value.id as InterventionId) &&
+    typeof value.reason === 'string'
+  );
+}
+
 export async function getActivity(): Promise<ActivityEvent[]> {
-  return getItem('activity');
+  const stored = await getItem('activity');
+  return Array.isArray(stored) ? stored.filter(isActivityEvent).slice(-MAX_ACTIVITY) : [];
 }
 
 export async function addActivity(event: ActivityEvent): Promise<void> {
@@ -243,8 +358,99 @@ export function onActivityChanged(listener: (log: ActivityEvent[]) => void): () 
   const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     const change = changes.activity;
     if (area !== 'local' || change === undefined) return;
-    listener((change.newValue as ActivityEvent[] | undefined) ?? []);
+    listener(Array.isArray(change.newValue) ? (change.newValue as unknown[]).filter(isActivityEvent) : []);
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Annotations (M8): highlights, notes and flagged problems.
+
+/** Far below Chrome's 10 MB quota even with long notes. */
+export const MAX_HIGHLIGHTS = 2000;
+export const MAX_FLAGS = 2000;
+export const MAX_QUOTE = 500;
+export const MAX_NOTE = 2000;
+
+const text = (value: unknown, max: number): string | null => (typeof value === 'string' ? value.slice(0, max) : null);
+
+function sanitiseHighlight(value: unknown): PageHighlight | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id, 100);
+  const page = text(value.page, 2000);
+  const quote = text(value.quote, MAX_QUOTE);
+  if (!id || !page || !quote) return null;
+  return {
+    id,
+    page,
+    site: text(value.site, 300) ?? '',
+    title: text(value.title, 200) ?? '',
+    createdAt: text(value.createdAt, 40) ?? '',
+    quote,
+    prefix: text(value.prefix, 64) ?? '',
+    suffix: text(value.suffix, 64) ?? '',
+    colour: HIGHLIGHT_COLOURS.includes(value.colour as HighlightColour) ? (value.colour as HighlightColour) : 'yellow',
+    note: text(value.note, MAX_NOTE) ?? '',
+  };
+}
+
+function sanitiseFlag(value: unknown): ElementFlag | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id, 100);
+  const page = text(value.page, 2000);
+  if (!id || !page || !FLAG_ISSUES.includes(value.issue as FlagIssue)) return null;
+  return {
+    id,
+    page,
+    site: text(value.site, 300) ?? '',
+    title: text(value.title, 200) ?? '',
+    createdAt: text(value.createdAt, 40) ?? '',
+    selector: text(value.selector, 1000) ?? '',
+    element: text(value.element, 200) ?? '',
+    issue: value.issue as FlagIssue,
+    comment: text(value.comment, MAX_NOTE) ?? '',
+  };
+}
+
+export function sanitiseAnnotations(stored: unknown): Annotations {
+  const raw = isRecord(stored) ? stored : {};
+  const list = <T>(value: unknown, clean: (item: unknown) => T | null, max: number): T[] =>
+    Array.isArray(value) ? value.map(clean).filter((item): item is T => item !== null).slice(-max) : [];
+  return {
+    highlights: list(raw.highlights, sanitiseHighlight, MAX_HIGHLIGHTS),
+    flags: list(raw.flags, sanitiseFlag, MAX_FLAGS),
+  };
+}
+
+export async function getAnnotations(): Promise<Annotations> {
+  return sanitiseAnnotations(await getItem('annotations'));
+}
+
+/** Read, change and save in one step. Returns what was saved. */
+export async function updateAnnotations(change: (current: Annotations) => Annotations): Promise<Annotations> {
+  const next = sanitiseAnnotations(change(await getAnnotations()));
+  await setItem('annotations', next);
+  return next;
+}
+
+export function onAnnotationsChanged(listener: (annotations: Annotations) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.annotations;
+    if (area !== 'local' || change === undefined) return;
+    listener(sanitiseAnnotations(change.newValue));
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Read aloud (M8.5): speed, pitch and voice, sanitised like everything else.
+
+export async function getReadAloud(): Promise<ReadAloudSettings> {
+  return sanitiseReadAloud(await getItem('readAloud'));
+}
+
+export async function setReadAloud(value: ReadAloudSettings): Promise<void> {
+  await setItem('readAloud', sanitiseReadAloud(value));
 }

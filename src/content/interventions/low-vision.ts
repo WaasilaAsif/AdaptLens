@@ -1,10 +1,11 @@
-// Low-vision mode: forced high-contrast colours, page magnification and strong
-// focus outlines. Like the operating system's high-contrast modes, it replaces
+// Low-vision mode: forced high-contrast colours, page magnification (browser
+// zoom, see page-zoom.ts) and strong focus outlines. Like the operating system's high-contrast modes, it replaces
 // page colours and background images everywhere except in images and video.
 import { DEFAULT_OPTIONS } from '../../shared/defaults';
 import type { LowVisionOptions, LowVisionTheme } from '../../shared/types';
 import { clamp, type Intervention } from './contract';
 import { clearRootFlag, ensureStyle, removeStyle, setRootFlag } from './dom';
+import { setPageZoom } from '../page-zoom';
 
 const KEY = 'lowvision';
 // :root raises specificity so these colours win over the reading profile's.
@@ -29,7 +30,8 @@ let current: LowVisionOptions | null = null;
 
 function normalise(options: LowVisionOptions): LowVisionOptions {
   return {
-    theme: options.theme in PALETTES ? options.theme : 'dark',
+    // hasOwn, not `in`: "toString" or "constructor" are not palettes.
+    theme: Object.hasOwn(PALETTES, options.theme) ? options.theme : 'dark',
     zoomPercent: Math.round(clamp(options.zoomPercent, 100, 300)),
   };
 }
@@ -37,9 +39,8 @@ function normalise(options: LowVisionOptions): LowVisionOptions {
 /** Builds the low-vision stylesheet. Exported for unit tests. */
 export function buildLowVisionCss(options: LowVisionOptions): string {
   const palette = PALETTES[options.theme];
+  // Magnification is browser zoom (page-zoom.ts), not part of this stylesheet.
   return `${ROOT} {
-  /* CSS zoom reflows the layout, unlike transform: scale, so text still wraps to the window. */
-  zoom: ${options.zoomPercent / 100} !important;
   background-color: ${palette.background} !important;
 }
 ${ROOT} body {
@@ -74,15 +75,19 @@ export const lowVision: Intervention<LowVisionOptions> = {
   changesText: false,
 
   apply(options) {
+    const previousZoom = current?.zoomPercent;
     current = normalise(options);
     ensureApplied(current);
+    if (current.zoomPercent !== previousZoom) setPageZoom(current.zoomPercent);
     return { ok: true };
   },
 
   undo() {
+    if (current === null) return;
     current = null;
     removeStyle(KEY);
     clearRootFlag(KEY);
+    setPageZoom(null);
   },
 
   isActive: () => current !== null,

@@ -2,6 +2,7 @@
 // (badge, opening extension pages). MV3 may stop it at any time, so it keeps no
 // state in variables: anything that must survive goes to chrome.storage.
 import { badgeLook, type BadgeState } from '../shared/badge';
+import { forgetZoom, releaseOrphanedZoom, setPageZoom } from './zoom';
 import { isMessage, type Message, type ResponseFor } from '../shared/messages';
 
 const ONBOARDING_PATH = 'src/onboarding/index.html';
@@ -35,8 +36,13 @@ async function handleMessage(
     case 'SET_BADGE':
       await setBadge(sender.tab?.id, { count: message.count, byAdaptLens: message.byAdaptLens, paused: message.paused });
       return { ok: true };
+    case 'SET_PAGE_ZOOM':
+      return { ok: await setPageZoom(sender.tab?.id, message.percent) };
   }
 }
+
+void releaseOrphanedZoom();
+chrome.tabs.onRemoved.addListener((tabId) => void forgetZoom(tabId));
 
 /** Shows this tab's state on the toolbar icon: count, who changed it, or paused. */
 async function setBadge(tabId: number | undefined, state: BadgeState): Promise<void> {

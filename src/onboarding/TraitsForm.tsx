@@ -19,6 +19,10 @@ export const TRAIT_TEXT: Record<Trait, { label: string; hint: string }> = {
     label: 'I find small or low-contrast text hard to see',
     hint: 'For example low vision, or needing to zoom in a lot.',
   },
+  'light-sensitivity': {
+    label: 'Bright screens or moving content bother me',
+    hint: 'For example migraines, or sensitivity to light and motion.',
+  },
 };
 
 export function TraitsForm({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {

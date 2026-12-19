@@ -8,7 +8,9 @@ import { INTERVENTION_IDS, type InterventionId, type InterventionState } from '.
 export type Message =
   | { type: 'PING' }
   | { type: 'CONTENT_READY'; url: string }
-  | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean };
+  | { type: 'SET_BADGE'; count: number; byAdaptLens: number; paused: boolean }
+  /** Low-vision magnification for the sender's tab; null gives zoom back to the user. */
+  | { type: 'SET_PAGE_ZOOM'; percent: number | null };
 
 export type MessageType = Message['type'];
 
@@ -16,9 +18,10 @@ export interface ResponseFor {
   PING: { ok: true; from: 'service-worker' };
   CONTENT_READY: { ok: true };
   SET_BADGE: { ok: true };
+  SET_PAGE_ZOOM: { ok: boolean };
 }
 
-const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE'];
+const MESSAGE_TYPES: readonly MessageType[] = ['PING', 'CONTENT_READY', 'SET_BADGE', 'SET_PAGE_ZOOM'];
 
 /**
  * Runtime check before trusting a message. chrome.runtime messages are typed `any`,
@@ -42,6 +45,11 @@ export function isMessage(value: unknown): value is Message {
         candidate.byAdaptLens >= 0 &&
         typeof candidate.paused === 'boolean'
       );
+    case 'SET_PAGE_ZOOM':
+      return (
+        candidate.percent === null ||
+        (typeof candidate.percent === 'number' && candidate.percent >= 100 && candidate.percent <= 300)
+      );
     default:
       return false;
   }
@@ -61,6 +69,8 @@ export type TabMessage =
   /** "Is the content script running on this tab?" No reply means it is not. */
   | { type: 'PING_CONTENT' }
   | { type: 'GET_INTERVENTIONS' }
+  /** Starts "Flag a problem" on the page (M8). */
+  | { type: 'START_FLAGGING' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -74,6 +84,7 @@ export type TabMessageType = TabMessage['type'];
 export type TabResponseFor = {
   PING_CONTENT: { ok: true };
   GET_INTERVENTIONS: InterventionState;
+  START_FLAGGING: { ok: boolean };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -88,6 +99,7 @@ export function isTabMessage(value: unknown): value is TabMessage {
   switch (candidate.type) {
     case 'PING_CONTENT':
     case 'GET_INTERVENTIONS':
+    case 'START_FLAGGING':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (

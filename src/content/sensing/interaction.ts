@@ -200,11 +200,28 @@ function onScroll(event: Event): void {
   if (updateScrollBack(state, position.y, window.innerHeight)) record('scroll-back');
 }
 
+/** Until this time, a zoom change is AdaptLens's own (low-vision mode), not the reader's. */
+let ownZoomUntil = 0;
+const OWN_ZOOM_WINDOW_MS = 3000;
+
+/**
+ * Called just before AdaptLens changes the page zoom. The change that follows
+ * becomes the new baseline instead of counting as "the reader zoomed in",
+ * which would otherwise look like struggling and feed back into the classifier.
+ */
+export function ignoreOwnZoomChange(): void {
+  ownZoomUntil = Date.now() + OWN_ZOOM_WINDOW_MS;
+}
+
 /** Browser zoom changes devicePixelRatio; pinch-zoom changes the visual viewport's scale. */
 function checkZoom(): void {
   const zoom = window.devicePixelRatio;
   if (Math.abs(zoom - lastZoom) > 0.01) {
-    record('zoom');
+    if (Date.now() < ownZoomUntil) {
+      baselineZoom = zoom;
+    } else {
+      record('zoom');
+    }
     lastZoom = zoom;
   }
   const pinch = window.visualViewport?.scale ?? 1;

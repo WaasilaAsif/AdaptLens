@@ -3,11 +3,14 @@
 // "Is this section hard to read?". A Yes/No answer is stored with the feature
 // vector of that moment, giving the labelled pilot data the classifier (M4) is
 // trained on. Nothing leaves the device; the dashboard exports it as JSON.
+import { reportError } from '../guard';
 import { FEATURE_VERSION } from '../../shared/feature-schema';
 import { addLabel } from '../../shared/storage';
 import type { InterventionId, LabelledSample } from '../../shared/types';
 import { activeIds } from '../interventions/registry';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
+import { registerFonts } from '../interventions/fonts';
+import { TOKENS_CSS } from './ui-kit';
 import { computeVectorNow, type FeatureVector } from '../sensing/features';
 import { msSinceInput } from '../sensing/interaction';
 
@@ -73,27 +76,16 @@ export function makeSample(
 // ---------------------------------------------------------------------------
 // The prompt itself (shadow root, keyboard-operable, non-modal dialog).
 
-const CSS = `
+const CSS = TOKENS_CSS + `
   .prompt {
     position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
-    max-width: 300px; padding: 12px 14px;
-    font: 14px/1.4 system-ui, sans-serif; color: #111; background: #fff;
-    border: 2px solid #1a5fd0; border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+    width: min(320px, calc(100vw - 32px)); padding: 14px 16px;
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow);
   }
-  h2 { font-size: 15px; margin: 0 0 4px; }
-  p { margin: 0 0 10px; color: #333; font-size: 13px; }
+  :host-context(html[data-adaptlens-focus-timer]) .prompt { bottom: 84px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #555; background: #f3f3f3; color: #111; cursor: pointer; }
-  button.primary { background: #1a5fd0; border-color: #1a5fd0; color: #fff; }
-  button.quiet { background: transparent; border-color: transparent; text-decoration: underline; }
-  button:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
-  @media (prefers-color-scheme: dark) {
-    .prompt { background: #1e1e1e; color: #eee; border-color: #7fb0ff; }
-    p { color: #ccc; }
-    button { background: #333; color: #eee; border-color: #999; }
-    button.primary { background: #7fb0ff; border-color: #7fb0ff; color: #111; }
-    button.quiet { background: transparent; color: #eee; }
-  }
 `;
 
 let intervalSec = 60;
@@ -118,7 +110,7 @@ function close(): void {
 function answer(vector: FeatureVector, label: 0 | 1): void {
   close();
   addLabel(makeSample(vector, label, location.hostname, activeIds())).catch((error: unknown) =>
-    console.error('AdaptLens: could not save the answer', error),
+    reportError('could not save the answer', error),
   );
 }
 
@@ -137,7 +129,8 @@ function show(vector: FeatureVector): void {
   style.textContent = CSS;
 
   const dialog = document.createElement('div');
-  dialog.className = 'prompt';
+  dialog.className = 'prompt al';
+  registerFonts();
   // Non-modal: the page stays usable; the reader can ignore the question.
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'false');

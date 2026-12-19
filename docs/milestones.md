@@ -140,3 +140,71 @@
 
 **Known issues**
 - Export cannot be imported back yet. No per-site breakdown in the dashboard (contexts are per kind of site).
+
+## M7 — Tests and hardening (2026-12-11)
+
+**Done**
+- Real-site breakage check (`npm run check:sites`, `tests/sites/`): 13 real sites × 5 adaptations;
+  applies, article text kept, no new sideways scrolling, clean undo, no errors, timings → `docs/breakage-report.md`.
+- Found and fixed with it: low-vision magnification used CSS zoom, which added sideways scrolling on GOV.UK, NHS,
+  MDN, GitHub and the Guardian. Now real per-tab browser zoom (`chrome.tabs.setZoom`, no new permission), the
+  user's own zoom restored on Off, AdaptLens's zoom not counted as a struggle signal, CSS zoom only as fallback.
+- Hardening: everything read from storage is sanitised (a NaN count could freeze a tab in the sampler);
+  own-property checks for option enums; HTML-only guard (SVG/XML left alone); pages restored and scripts stopped
+  quietly when AdaptLens is reloaded/updated; per-tab zoom released after a reload; repeated measurement failures
+  stop measuring after 3; page analysis backs off on huge pages.
+- Tests: unit 181 (21 new: hardening, background zoom); E2E 39 (5 new in hardening.spec.ts); real-site check 13 sites.
+- Docs: architecture.md rewritten for the whole system (loop, contexts, messages, storage, scenarios, robustness,
+  file map, testing layers); decisions.md viva quick reference + M7; testing.md phase 14 (hardening) and 15.
+
+**Known issues**
+- Stack Overflow shows a bot check to the automated browser, so the real-site check cannot test it (manual only).
+- In Playwright's browser an extension does not come back after `chrome.runtime.reload()`, so zoom release after a
+  reload is unit-tested and checked by hand (testing.md 14.3), not end to end.
+- Iframes are not adapted (top frame only).
+
+## Owner feedback after M7 (2026-12-17)
+
+- Focus mode: the article now fills and centres in the space the sidebars left.
+- Focus timer: bottom-right, redesigned (progress ring, time, Stop).
+- All on-page cards moved to the right: feature panel top-right; suggestion, toast, labelling, timer bottom-right.
+- New adaptation: **Migraine-friendly mode** (dim or soft-light colours, warm tint, dimmed images, no motion) + a
+  matching stated need. Included in the bandit, undo check and real-site check.
+- Reader view now declines pages that are not articles (the sample index), so 3.36 shows "No article found".
+- Redesign of popup, dashboard and onboarding (Atkinson Hyperlegible Next, violet = AdaptLens, light and dark mode);
+  settings show under an adaptation only when it is on; dashboard has a section menu.
+- testing.md: a "Words used" table (browser tab vs Tab key, Esc, what "announced" means), rewritten keyboard and
+  screen-reader steps, new migraine steps 3.29a–g.
+
+## M8 — Annotations (2026-12-17)
+
+**Done**
+- Highlights and notes: selection toolbar (Highlight / Add note, Alt+Shift+H), note card (note, 4 colours, delete),
+  drawn with the CSS Custom Highlight API (page HTML unchanged), re-found by text quote + context after reloads and
+  SPA re-renders. Setting to hide the toolbar.
+- Flag a problem: element picker (mouse or Tab + Enter, Esc cancels), 7 issue kinds + comment, saved per site.
+- Popup: "Notes and problems" (counts on this page, toolbar setting, Flag a problem). Dashboard: "Highlights and
+  notes" (per page, delete) and "Flagged problems" (per site, delete). Export includes them; Delete everything removes them.
+- Tests: unit 202 (anchoring, selectors, sanitising, migraine, focus widening, reader-view decline); E2E 4 new in
+  annotations.spec.ts.
+
+**Known issues**
+- No highlights inside iframes; GIF animations are not stopped by migraine mode.
+
+## M8.5 — Read aloud (2026-12-17)
+
+**Done**
+- `src/features/read-aloud/`: select text and click **Read aloud** on the M8 selection toolbar, press Alt+Shift+R, or
+  click **Read aloud** in reader view's top bar.
+  Reads sentence by sentence with the browser's speech, on-device voices only (online "Google" voices are never
+  offered or used); a plain-words card when the computer has no local voice.
+- Sentence highlight with the CSS Custom Highlight API (page text never changed), also inside reader view's shadow root.
+- Controls card bottom-right: Back / Pause-Play / Next / Stop, speed (0.5–2×), pitch (0.5–1.5), voice grouped by
+  language and accent, and **Try voice** (plays a sample); speed, pitch and voice saved in `readAloud` (sanitised). Esc stops; Alt+Shift+R reaches the card; no new permission.
+- Stops on pause-on-site, leaving the page, closing reader view, AdaptLens reload.
+- Selection toolbar: third button **Read aloud**; clicking a toolbar button no longer brings the bar back.
+- Tests: unit 224 (22 new in `read-aloud.test.ts`); E2E 50 (7 new in `read-aloud.spec.ts`, speech faked inside the
+  content-script world). Docs: decisions.md M8.5, testing.md phase 14c.
+
+**Known issues**
+- Sentence-level highlight only; pause restarts the sentence; abbreviation list is English only.

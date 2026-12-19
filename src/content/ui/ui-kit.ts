@@ -2,36 +2,63 @@
 // suggestion chip and the explanation toast). Each lives in its own shadow
 // root, so page CSS cannot reach it and it cannot affect the page.
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
+import { registerFonts, UI_FONT } from '../interventions/fonts';
 
-export const BASE_CSS = `
+/**
+ * Colours shared by every AdaptLens card on a page (chip, toast, labelling
+ * question, feature panel, focus timer). Violet marks AdaptLens itself.
+ * Text contrast is at least 4.5:1 in light and dark mode.
+ */
+export const TOKENS_CSS = `
   :host { all: initial; }
-  .card {
-    position: fixed; z-index: 2147483647; box-sizing: border-box;
-    max-width: min(380px, calc(100vw - 32px)); padding: 12px 14px;
-    font: 14px/1.45 system-ui, sans-serif; color: #111; background: #fff;
-    border: 2px solid #1a5fd0; border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  * { box-sizing: border-box; }
+  .al {
+    --ink: #1c2333; --muted: #545c6e; --surface: #ffffff; --rule: #d6dae4;
+    --lens: #4b36c4; --lens-on: #ffffff; --lens-soft: #efecfd; --lens-soft-hover: #e2ddfb;
+    --shadow: 0 10px 28px rgb(28 35 51 / 0.18);
+    font: 14px/1.45 ${UI_FONT}; color: var(--ink);
   }
-  p { margin: 0 0 8px; }
-  .why { color: #333; font-size: 13px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-  button {
-    font: inherit; min-height: 32px; padding: 4px 12px; border-radius: 6px;
-    border: 1px solid #555; background: #f3f3f3; color: #111; cursor: pointer;
-  }
-  button.primary { background: #1a5fd0; border-color: #1a5fd0; color: #fff; }
-  button.quiet { background: transparent; border-color: transparent; text-decoration: underline; padding: 4px 6px; }
-  button:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; }
-  .brand { font-weight: 700; font-size: 12px; letter-spacing: 0.02em; color: #1a5fd0; margin-bottom: 2px; }
   @media (prefers-color-scheme: dark) {
-    .card { background: #1e1e1e; color: #eee; border-color: #7fb0ff; }
-    .why { color: #ccc; }
-    button { background: #333; color: #eee; border-color: #999; }
-    button.primary { background: #7fb0ff; border-color: #7fb0ff; color: #111; }
-    button.quiet { background: transparent; color: #eee; }
-    .brand { color: #7fb0ff; }
+    .al {
+      --ink: #e9ebf2; --muted: #aab1c2; --surface: #1e2330; --rule: #3a4152;
+      --lens: #a99bff; --lens-on: #15121f; --lens-soft: #2f2a4f; --lens-soft-hover: #3b3366;
+      --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+    }
   }
+  /* Migraine-friendly mode dims the page, so AdaptLens's own cards go dark too. */
+  :host-context(html[data-adaptlens-migraine]) .al {
+      --ink: #e9ebf2; --muted: #aab1c2; --surface: #1e2330; --rule: #3a4152;
+      --lens: #a99bff; --lens-on: #15121f; --lens-soft: #2f2a4f; --lens-soft-hover: #3b3366;
+      --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  }
+  button {
+    font: inherit; min-height: 36px; padding: 6px 14px; border-radius: 10px; border: 0;
+    background: var(--lens-soft); color: var(--ink); cursor: pointer;
+  }
+  button:hover { background: var(--lens-soft-hover); }
+  button.primary { background: var(--lens); color: var(--lens-on); font-weight: 700; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.quiet { background: transparent; color: var(--muted); text-decoration: underline; padding: 6px 8px; }
+  button:focus-visible { outline: 3px solid var(--lens); outline-offset: 2px; }
+  .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: var(--lens); margin-bottom: 4px; }
+  /* The lens mark: a ring, AdaptLens's sign on every card. */
+  .brand::before { content: ''; width: 10px; height: 10px; border: 2.5px solid currentColor; border-radius: 50%; }
+`;
+
+/** Cards stack in the bottom-right corner, above the focus timer when it shows. */
+export const BASE_CSS = TOKENS_CSS + `
+  .card {
+    position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
+    width: min(360px, calc(100vw - 32px)); padding: 14px 16px;
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 16px;
+    box-shadow: var(--shadow);
+  }
+  :host-context(html[data-adaptlens-focus-timer]) .card { bottom: 84px; }
+  p { margin: 0 0 8px; }
+  .why { color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
   @media (prefers-reduced-motion: no-preference) {
-    .card { animation: in 160ms ease-out; }
+    .card { animation: in 180ms ease-out; }
     @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   }
 `;
@@ -75,6 +102,8 @@ export function autoHide(card: HTMLElement, ms: number, onTimeout: () => void): 
 
 export function mount(key: string, css: string, card: HTMLElement): void {
   removeShadowHost(key);
+  registerFonts();
+  card.classList.add('al');
   const root = ensureShadowRoot(key);
   const style = document.createElement('style');
   style.textContent = BASE_CSS + css;

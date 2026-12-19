@@ -1,8 +1,35 @@
 # Decisions
 
-Why each technique was chosen. Sections for `user-model.ts`, `classifier.ts`,
-`bandit.ts` and `controller.ts` are added in M4–M5: what it does, why this
-technique, the maths in plain words, and its limits.
+Why each technique was chosen, milestone by milestone. The four intelligence
+modules (`classifier.ts`, `user-model.ts`, `bandit.ts`, `controller.ts`) each
+have a section with what it does, why this technique, the maths in plain
+words, and its limits. Start with the viva quick reference below.
+
+## Viva quick reference
+
+| Module | One sentence | The maths | Main limit |
+|---|---|---|---|
+| `classifier.ts` (M4) | Estimates how likely the reader is struggling now, and how hard the page looks, from 14 measurements. | Logistic regression: weighted sum of normalised features → sigmoid → probability 0–1. The "why" lists the features with the largest weight × value. | Weights are a hand-set prior until the pilot data is trained (`ml/train.py`); one model for everyone. |
+| `user-model.ts` + `rules.ts` (M4–M5) | What AdaptLens believes about this user: stated needs, what they keep or undo where, and how they are doing right now. | Current state: exponential moving average (0.3) with hysteresis (0.15) into ok / maybe / struggling. Preferences: kept/undone counts per (site kind × level), plus cold-start pseudo-counts from traits. | Coarse contexts (4 × 2); counts are per device. |
+| `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
+| `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
+
+Questions to expect, with short answers:
+- *Why not deep learning?* 14 features and a few hundred pilot labels: a
+  logistic regression is accurate enough, explainable feature by feature, tiny
+  and runs on the device in microseconds.
+- *Why a bandit and not just "most kept"?* Picking the current best forever
+  never tries alternatives, so a good adaptation that was unlucky once is
+  never offered again. Thompson sampling keeps trying while uncertain and stops
+  by itself once the evidence is clear.
+- *How do you avoid annoying people?* The user's automation level is a hard
+  cap; interruptions cost more while typing, watching video, right after a
+  page loads or after a recent action; cooldowns (2 min, 5 min after a "no");
+  at most 3 actions per page; a new user only ever gets suggestions.
+- *Is it private?* No network requests at all; everything is in
+  `chrome.storage.local`; the dashboard exports or deletes it.
+- *How do you know undo is exact?* `npm run check:undo` compares the page's
+  HTML before and after for every adaptation, also on real sites.
 
 ## M1 — scaffold
 
@@ -48,8 +75,11 @@ technique, the maths in plain words, and its limits.
   they cover half the screen (likely the app itself). Nothing that contains the
   main content is ever hidden. Limits: misses ads with obfuscated class names;
   may hide a fixed "skip to content" or chat widget the user wanted.
-- **CSS `zoom` for magnification**, not `transform: scale`, because zoom
-  reflows the layout so text still wraps inside the window.
+- ~~**CSS `zoom` for magnification**, not `transform: scale`, because zoom
+  reflows the layout so text still wraps inside the window.~~ **Replaced in
+  M7 by browser zoom** (see M7): CSS zoom does not trigger the site's
+  responsive layout, and the real-site check found sideways scrolling on 5 of
+  13 sites.
 - **Reader view runs Readability on a copy** of the document (it mutates its
   input) and sanitises the result before showing it: scripts, `on*` handlers,
   `style` and `javascript:` links are removed. The dialog is modal, traps Tab,
@@ -398,7 +428,8 @@ and it learns from a handful of outcomes.
 - Each tab reads and writes the model separately, so two tabs saving at the
   same moment can lose one count. Learning tolerates that.
 - Counts never decay, so a change in taste is learned slowly. Reset is on the
-  dashboard (M6).
+  dashboard (M6). Since M7 each count is capped at 1000 when read, which keeps
+  the sampler fast and stops one context dominating forever.
 
 ### controller.ts — mixed-initiative controller
 
@@ -526,3 +557,264 @@ uninstall); the activity log keeps hostnames only.
 **Limits.** The log and counts are per device (no sync until M13). Export is
 not re-importable yet. The dashboard does not show the classifier weights
 (they are the same for everyone until a personal model is trained).
+
+## M7 — tests and hardening (2026-12-11)
+
+**Real-site breakage check** (`npm run check:sites`, `tests/sites/`). Opens
+13 real, varied sites (Wikipedia, MDN, BBC, Guardian, GitHub, Stack
+Overflow, Hacker News, GOV.UK, NHS, W3C WAI, Reddit, a plain-text RFC, an SVG
+image) with the development build and checks every adaptation: it applies or
+declines with a reason, article text stays visible, no new sideways
+scrolling, Off leaves no markers (and the same HTML on pages that do not
+change themselves), no AdaptLens errors, page-analysis time. It writes
+`docs/breakage-report.md`. Kept out of `test:e2e` because it needs the
+internet and real sites change daily; a ✗ is a lead, not proof.
+
+**Finding 1: magnification by CSS `zoom` breaks layouts.** Low-vision mode
+added sideways scrolling on GOV.UK, NHS, MDN, GitHub and the Guardian. CSS
+zoom enlarges the page but the page still thinks the window is 1280 px wide,
+so its responsive (narrow-window) layout never starts. **Decision:** real
+browser zoom through `chrome.tabs.setZoom` (no permission needed), in
+"per-tab" scope so other tabs of the same site are not zoomed. The tab's own
+zoom is remembered in `chrome.storage.session` (memory only) and put back on
+Off. After the fix: no sideways scrolling on any of the 13 sites.
+Consequences handled:
+- AdaptLens's own zoom must not look like "the reader zoomed in" (a struggle
+  signal): `ignoreOwnZoomChange()` moves the zoom baseline instead.
+- Chrome resets per-tab zoom when the tab navigates; the new page's content
+  script asks again (low vision is an all-tab adaptation).
+- If AdaptLens is reloaded while a tab is magnified, the old page script
+  cannot ask for the zoom back. Session storage is cleared by the reload, so
+  the next service-worker start releases any per-tab zoom it has no record of.
+  It re-checks the record after reading the tab's scope, so a magnification
+  that is starting at that moment is never undone.
+- CSS zoom remains as a fallback if browser zoom is refused.
+
+**Finding 2: a corrupted count could freeze a tab.** The Gamma sampler loops
+until it accepts a sample; with a NaN shape no sample is ever accepted.
+**Decision:** sanitise everything read from storage (`migrateUserModel`,
+`sanitiseSettings`, `sanitiseAdaptations`, activity filter): unknown ids,
+categories and traits dropped, counts made whole numbers 0–1000, wrong types
+replaced by defaults. The sampler also refuses bad shapes itself.
+
+**Finding 3: enum-like options were checked with `in`.** `'toString' in
+PALETTES` is true (inherited), so a crafted message could select a function as
+a colour palette. **Decision:** `Object.hasOwn`. Non-finite focus end times
+become "no timer".
+
+**Extension reloaded with tabs open.** Old content scripts are cut off
+("Extension context invalidated") but their timers keep running. **Decision:**
+every 5 s the script checks `chrome.runtime.id`; once gone it undoes all its
+changes, stops, and logs one info line asking for a reload. Save errors are
+not logged once the extension is gone (they cannot succeed and only alarm).
+
+**Odd documents.** Content scripts on `<all_urls>` also run on SVG and XML
+files. **Decision:** only HTML documents with a body are adapted; plain-text
+files (which Chrome shows as HTML) are adapted like pages.
+
+**Repeated failures.** A measurement that throws every 5 s on an unusual page
+would fill the console. **Decision:** `failSafe` stops measuring on that page
+after 3 failures in a row; adaptations keep working.
+
+**Cost on huge pages.** Page analysis walks the whole DOM. **Decision:** the
+next analysis waits at least 500 × the last pass's duration (≤ ~0.2 % of the
+time), between 30 s and 5 minutes. Measured on the 13 sites: 1–50 ms per pass,
+so the 30 s default holds everywhere tested.
+
+**What was not changed.** Iframes are not adapted (top frame only, as
+before): adapting third-party frames would need more permissions and usually
+means ads. Bot checks on some sites (Stack Overflow) interrupt the automated
+check; they are noted in the report, not failures of AdaptLens.
+
+**Limits.** The real-site check sees a first visit without cookies (consent
+banners may cover content) at one window size. It cannot judge how things
+look; the manual script does that.
+
+## Owner feedback after M7 (2026-12-17)
+
+- **Focus mode left a narrow column.** Hiding sidebars empties their grid or
+  flex tracks, but the article keeps its own narrow track. **Decision:** mark
+  the article's column (the element on its path whose siblings were hidden)
+  with `data-adaptlens-widen`: it spans the whole row (`grid-column: 1 / -1`,
+  `flex: 1 1 auto`), up to 64rem wide, centred. Pages where nothing beside the
+  article was hidden are not touched. Undo removes the mark.
+- **All AdaptLens cards on the right.** Most pages put their text on the left,
+  so the feature panel moved to the top-right and every card (suggestion,
+  toast, labelling question, focus timer, note card, flag form) sits in the
+  bottom-right corner. The focus timer is the lowest; other cards move up
+  above it while it shows (`:host-context(html[data-adaptlens-focus-timer])`).
+- **Migraine-friendly mode** (new adaptation). Common triggers on screens are
+  glare, high contrast and motion. **Decision:** muted colours that avoid pure
+  white and black ("dim": #d9d4cb on #24211e, ≈ 8.6:1; "soft light": #3b3631
+  on #e9e3d8, ≈ 9.5:1, both above WCAG AAA 7:1), a click-through warm tint
+  (multiply blend, 0–40 %), optional dimmed images and video, every animation
+  and transition stopped, autoplaying media paused. Low-vision colours win when
+  both are on, since its needs are stricter. A new stated need ("Bright screens
+  or moving content bother me") gives it a cold-start boost of 4 in the bandit.
+  **Limits:** animated GIFs and canvas animations cannot be stopped by CSS;
+  the tint also tints images (by design: less glare).
+- **Reader view on a list of links.** Readability returned a 200-character
+  "article" from the sample index. **Decision:** also require Readability's
+  `isProbablyReaderable` (enough paragraph-like text), so index and search pages
+  get "No article found on this page.".
+- **Design of the extension pages.** One typeface, Atkinson Hyperlegible Next
+  (made for low-vision readers, bundled, no download), cool paper and ink, and
+  violet only for AdaptLens itself (its changes, the "on" state, the ring
+  mark). Chrome gives extension pages a body font of 75 % Segoe UI, so the font
+  is set on `body`. Adaptation settings show only once an adaptation is on, to
+  keep the popup short.
+
+## M8 — annotations (2026-12-17)
+
+**What.** Select text → a small toolbar offers **Highlight** and **Add note**
+(keyboard: Alt+Shift+H). Click a highlight to edit its note, change its colour
+or delete it. **Flag a problem** (from the toolbar button): point at a part of
+the page, say what is wrong (7 kinds, e.g. low contrast, no image description),
+add a comment. The dashboard lists highlights per page and flags per site.
+
+**Drawing highlights without touching the page: CSS Custom Highlight API.**
+The usual way (wrapping words in `<mark>`) rewrites the page's DOM, which can
+break page scripts and React re-renders, and goes against our rule of never
+changing page text. `CSS.highlights` lets Chrome paint Ranges directly: the
+page's HTML stays byte-for-byte the same (checked in the E2E test). Limit: a
+painted highlight cannot receive clicks, so clicks are hit-tested with
+`caretRangeFromPoint` against the shown Ranges.
+
+**Finding highlights again: text quote with context** (the W3C Web Annotation
+"TextQuoteSelector" idea). Stored: the words, 32 characters before and after.
+On load, every occurrence of the words is scored by how many context
+characters match around it; the best wins. In plain words: if "the water"
+appears twice, the one followed by "is muddy" is the one you marked. It
+survives ads, comments and layout changes that would break a stored DOM path;
+it fails only if the words themselves change. Pages that re-render (SPAs) are
+re-anchored at most once a second after a change.
+
+**Flag targets** are stored as a CSS selector (a unique id, else a short
+`tag:nth-of-type` path) plus a short description (tag and its label or first
+60 characters), so M9 can find and show them again.
+
+**Privacy.** Highlights need the page address and the highlighted words; they
+are the only place AdaptLens stores either, on this device only, and each can
+be deleted. The page key drops the `#fragment` (same article, other section).
+Flags store the site, the page address and the element description.
+
+**Limits.** No highlights inside iframes or shadow DOM of the page; a
+highlight whose words are no longer on the page is kept but not shown;
+selections longer than 500 characters are refused (notes are for passages,
+not whole pages).
+
+**Note on the real-site check (2026-12-17).** Wikipedia can show "HTML differs after Off" for low-vision mode:
+at 150 % browser zoom the window is narrower, and Wikipedia's own script changes its table-of-contents class on
+`<html>` (`vector-feature-toc-pinned-clientpref-1`). That is the site's response to zoom, the same as pressing
+Ctrl and +, not something AdaptLens left behind. Migraine-friendly mode passed on all 13 sites.
+
+## M8.5 — read aloud (2026-12-17)
+
+**What.** Select text and click **Read aloud** on the selection toolbar (M8),
+press **Alt+Shift+R**, or click **Read aloud** in reader view's top bar: AdaptLens reads it sentence by sentence and highlights
+the sentence being read. A card at the bottom right has Back / Pause / Next /
+Stop, speed, pitch, voice (grouped by language) and Try voice; the choices are remembered (`readAloud` in storage).
+Code: `src/features/read-aloud/` (`sentences.ts`, `voices.ts`, `player.ts`,
+`highlight.ts`, `controls.ts`, `settings.ts`, `index.ts`).
+
+**Speech: the browser's `speechSynthesis`, on-device voices only.** Chrome
+lists two kinds of voice: ones installed in the operating system
+(`localService === true`) and "Google …" voices that are synthesised on a
+Google server, so the selected text would leave the computer. AdaptLens
+promises no network use, so only local voices are listed or used, even when an
+online voice is the system default. If there is none, a card says so in plain
+words and tells the user where Windows adds voices; nothing is spoken. No new
+permission: `speechSynthesis` is a normal web API.
+
+**Which voice.** In order: the voice the user chose before (if still
+installed); the system default if it speaks the page's language; a voice with
+exactly the page's language (`lang` of the nearest element, e.g. `en-GB`);
+any voice with the same main language (`en`); the default; the first. This
+gives a sensible voice on a French page without asking.
+
+**Voice control.** The voice menu groups voices under language-and-accent
+headings ("English (United Kingdom)", "English (United States)", via
+`Intl.DisplayNames`), the page's language first, so accents are easy to
+compare; Windows' " - English (…)" suffix is dropped from names under a
+heading. **Try voice** pauses reading and plays one short sample sentence with
+the chosen voice, speed and pitch; Play goes back to the paused sentence.
+**Pitch** offers 0.5–1.5 ("Lower (−25 %)", "Normal", …): the API allows 0–2,
+but beyond about ±50 % most voices sound distorted. Speed, pitch and voice are
+saved; a value saved before pitch existed gets pitch 1. The Web Speech API has
+no "gender" or "style" field, so the kind of voice is chosen by picking a
+voice; more voices come from Windows Settings → Time & language → Speech.
+
+**From selection to sentences (the maths in plain words).** The text nodes
+inside the selection are joined into one string, remembering where each node
+starts in it (a table of offsets). A line break is inserted wherever the text
+moves to a new block (paragraph, heading, list item), so a heading does not
+run into the next sentence. The string is cut with `Intl.Segmenter` (the
+Unicode sentence rules, language-aware). Each sentence is a pair of offsets
+(start, end); looking those up in the offset table gives the text node and
+position where it starts and ends, i.e. a DOM `Range` over the original text.
+Script, style and `aria-hidden` text is skipped. Two fixes on top:
+- the Unicode rules end a sentence after "Dr." or "e.g."; a short list of
+  English abbreviations is joined back to the next sentence;
+- a sentence longer than 220 characters is cut at the last comma, semicolon or
+  colon (else the last space) before the limit, because Chrome stops some voices
+  after about 15 s of one utterance, and shorter pieces make pause and speed
+  changes respond quickly.
+
+**One utterance per sentence.** The player speaks a sentence, waits for its
+`end` event, then speaks the next. So the highlighted sentence is always the
+one being spoken, also with voices that send no word `boundary` events (many
+Windows voices don't). Pause cancels the utterance and Play reads the current
+sentence again from its start: `speechSynthesis.pause()` is unreliable on some
+systems, and hearing the whole sentence again helps the listener find their
+place. A generation counter ignores the `end`/`error` events that a cancelled
+utterance still fires; speak is called ~40 ms after cancel because Chrome can
+drop a speak that comes straight after a cancel.
+
+**Highlight without touching the page.** The CSS Custom Highlight API paints
+over a `Range`; no element is wrapped and no text changes (checked in the E2E
+tests by comparing `body.innerHTML`). Colours: violet `#ddd5ff` background
+with `#14112b` text (about 14:1, set together so it works on dark pages) and a
+violet underline that stays visible in forced-colours mode. `::highlight()`
+rules only apply in the tree that holds the text, so inside reader view (a
+shadow root) the same rule is added to the shadow root; the Range itself works
+there unchanged (tested). If the sentence is off screen it is scrolled into
+view (smoothly unless the user prefers reduced motion).
+
+**Keyboard and screen readers.** Alt+Shift+R reads the selection; with nothing
+selected while reading it moves focus to the card (like Alt+Shift+A for the
+other cards). It avoids Alt+Shift+A and Alt+Shift+H (AdaptLens) and Chrome's
+own Alt+Shift+I and Alt+Shift+T. Esc stops reading; it is caught before the
+page only while the card is shown, so in reader view the first Esc stops
+reading and the second closes the reader. The card does not take focus when
+it appears. Its sentence counter is not a live region (a screen reader would
+talk over the voice); only Paused / Stopped / errors are announced. Reader
+view is modal, so Tab past the card's last control returns to the reader.
+Inside reader view the selection lives in a shadow root, which
+`document.getSelection()` cannot see; `ShadowRoot.getSelection()` (Chrome) is
+asked first.
+
+**Lifecycle.** Started and stopped with the rest of AdaptLens: nothing without
+consent, nothing on a paused site, stopped when the page is left (`pagehide`),
+when reader view closes, or when AdaptLens is reloaded. Reader view does not
+import read aloud; read aloud sets a hook that shows the reader's button.
+
+**Limits (say these in the viva).**
+- Voice quality and languages depend on what the operating system has
+  installed; with no local voice the feature cannot work, by design.
+- Sentence rules are imperfect for unusual text (lists without punctuation,
+  code, other languages' abbreviations); the abbreviation list is English only.
+- Sentence-level, not word-level, highlighting (word boundaries are not
+  reported by all voices).
+- Pause resumes from the start of the sentence, not mid-sentence.
+- Text in iframes and in other sites' shadow roots is not read (top document
+  and reader view only).
+- Not yet suggested by the engine: AdaptLens should first see it used by hand.
+- When "Show the Highlight button when I select text" is off, the toolbar (and
+  its Read aloud button) is hidden; Alt+Shift+R still works.
+
+**Toolbar button (M8 integration).** The toolbar's buttons keep the page's
+selection (mouse down is prevented), so Read aloud reads exactly what is
+selected. The button is only added where the speech API exists. Clicking a
+toolbar button ends in a `mouseup` that bubbles to the page; that used to look
+like the end of a new selection and brought the bar straight back, so
+selection handling now ignores events from inside AdaptLens's own UI.

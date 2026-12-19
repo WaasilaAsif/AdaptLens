@@ -30,6 +30,7 @@ import { hideSuggestion, isSuggestionShown, showSuggestion } from './ui/suggesti
 import { hideToast, isToastShown, showToast } from './ui/toast';
 import { isEditable } from './ui/label-prompt';
 import { getShadowHost } from './interventions/dom';
+import { reportError } from './guard';
 
 /** An applied adaptation counts as kept once it has stayed on this long. */
 export const KEEP_AFTER_MS = 60_000;
@@ -114,7 +115,7 @@ export function noteSwitchedOff(id: InterventionId): void {
 /** Adds one line to "What AdaptLens did and why" (hostname only, never the full address). */
 function log(kind: ActivityKind, id: InterventionId, reason = ''): void {
   addActivity({ at: new Date().toISOString(), site: location.hostname, kind, id, reason }).catch((error: unknown) =>
-    console.error('AdaptLens: could not save the activity log', error),
+    reportError('could not save the activity log', error),
   );
 }
 
@@ -152,7 +153,7 @@ function learn(id: InterventionId, category: SiteCategory, bucket: ActingBucket,
   updateUserModel((current) => {
     const next = recordOutcome(current, category, bucket, id, outcome);
     return block ? blockAdaptation(next, category, id) : next;
-  }).catch((error: unknown) => console.error('AdaptLens: could not save what was learned', error));
+  }).catch((error: unknown) => reportError('could not save what was learned', error));
 }
 
 function settlePending(outcome: 'kept' | 'undone' | 'by-timer'): void {

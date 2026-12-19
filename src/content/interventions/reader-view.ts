@@ -1,7 +1,7 @@
 // Reader view: Mozilla Readability extracts the article from a *copy* of the page
 // (Readability modifies the document it reads), and the result is shown in a
 // full-screen dialog inside a shadow root. The page underneath is untouched.
-import { Readability } from '@mozilla/readability';
+import { isProbablyReaderable, Readability } from '@mozilla/readability';
 import type { NoOptions } from '../../shared/types';
 import { notifyInterventionsChanged, type Intervention } from './contract';
 import {
@@ -30,6 +30,7 @@ const DIALOG_CSS = `
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px;
   font-size: 15px; border-bottom: 1px solid #c9c4b8; padding-bottom: 12px; margin-bottom: 24px; }
 .label { margin: 0; color: #4a4a55; }
+.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 button { font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
   border: 1px solid #1a4fa0; background: #1a4fa0; color: #ffffff; }
 :focus-visible { outline: 3px solid #b3261e; outline-offset: 2px; }
@@ -49,10 +50,19 @@ interface Article {
 }
 
 let previousFocus: Element | null = null;
+
+/**
+ * Set by read aloud (M8.5) while AdaptLens runs on the page. Reader view does not
+ * import read aloud, so the two stay independent; without a hook the button is hidden.
+ */
+export const readerHooks: { onReadAloud: ((article: Element) => void) | null } = { onReadAloud: null };
 let listeners: AbortController | null = null;
 
 /** Runs Readability on a copy of the document. Exported for unit tests. */
 export function extractArticle(doc: Document): Article | null {
+  // A page of links or short items (an index, a search page) is not an article,
+  // even when Readability can pull 200 characters out of it.
+  if (!isProbablyReaderable(doc)) return null;
   const copy = doc.cloneNode(true) as Document;
   const result = new Readability(copy).parse();
   if (result === null || !result.content || (result.textContent ?? '').trim().length < 200) return null;
@@ -119,7 +129,10 @@ function buildDialog(shadow: ShadowRoot, article: Article): void {
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="adaptlens-reader-title" tabindex="-1">
     <div class="bar">
       <p class="label">Reader view by AdaptLens</p>
-      <button type="button" class="close">Close reader view</button>
+      <div class="buttons">
+        <button type="button" class="read">Read aloud</button>
+        <button type="button" class="close">Close reader view</button>
+      </div>
     </div>
     <article>
       <h1 id="adaptlens-reader-title"></h1>
@@ -135,6 +148,10 @@ function buildDialog(shadow: ShadowRoot, article: Article): void {
   else byline.remove();
   shadow.querySelector('.content')!.append(sanitise(article.content));
   shadow.querySelector('.close')!.addEventListener('click', closeReader);
+  const read = shadow.querySelector<HTMLButtonElement>('.read')!;
+  const onReadAloud = readerHooks.onReadAloud;
+  if (onReadAloud === null) read.remove();
+  else read.addEventListener('click', () => onReadAloud(shadow.querySelector('article')!));
 }
 
 /** Closes from inside the dialog (button or Escape) and tells the content script. */

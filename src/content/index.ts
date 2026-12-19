@@ -23,10 +23,13 @@ import {
 } from './interventions/registry';
 import { computeVectorNow, invalidatePageAnalysis, onFeatureVector, startSensing, stopSensing } from './sensing/features';
 import { reportBadge } from './ui/badge';
+import { extensionAlive, failSafe, isAdaptableDocument, reportError } from './guard';
 import { lastEngineChange, noteSwitchedOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
+import { startReadAloud, stopReadAloud } from '../features/read-aloud';
+import { annotationCounts, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
 /** Running = consented and not paused here. */
@@ -40,7 +43,7 @@ function isPausedHere(settings: Settings): boolean {
 
 /** What the popup is told about this tab. */
 function pageState(): InterventionState {
-  return { ...getInterventionState(paused), lastChange: lastEngineChange() };
+  return { ...getInterventionState(paused), lastChange: lastEngineChange(), annotations: annotationCounts() };
 }
 
 function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type']] {
@@ -49,6 +52,8 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
       return { ok: true };
     case 'GET_INTERVENTIONS':
       return pageState();
+    case 'START_FLAGGING':
+      return { ok: flagProblem() };
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
         const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
@@ -69,9 +74,7 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
  */
 function onEndedHere(endedId?: InterventionId): void {
   if (endedId !== undefined && !isPerTab(endedId) && !paused) {
-    setAdaptation(endedId, null).catch((error: unknown) =>
-      console.error('AdaptLens: could not save that an adaptation ended', error),
-    );
+    setAdaptation(endedId, null).catch((error: unknown) => reportError('could not save that an adaptation ended', error));
   }
   afterInterventionsChanged();
 }
@@ -104,6 +107,8 @@ function applyResearchSettings(settings: Settings): void {
 async function activate(settings: Settings): Promise<void> {
   if (running) return;
   running = true;
+  // Read aloud only answers the user's own Alt+Shift+R or button press; it watches nothing.
+  startReadAloud();
   // Adaptations switched on in the popup apply to every tab, including ones
   // opened later, so the user does not have to switch them on again per tab.
   syncWithSaved(await getAdaptations());
@@ -120,16 +125,19 @@ async function activate(settings: Settings): Promise<void> {
   predictPageOnLoad(computeVectorNow());
   await startEngine({ afterChange: afterInterventionsChanged }, settings.automationLevel);
   applyResearchSettings(settings);
+  await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
 }
 
 /** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
 function deactivate(): void {
   if (!running) return;
   running = false;
+  stopReadAloud();
   stopEngine();
   stopSensing();
   stopLabelling();
   hideDebugPanel();
+  stopAnnotations();
   undoAll();
   afterInterventionsChanged();
 }
@@ -153,6 +161,7 @@ function onSettings(settings: Settings): void {
   }
   setAutomationLevel(settings.automationLevel);
   applyResearchSettings(settings);
+  setSelectionToolbar(settings.selectionToolbar);
 }
 
 async function start(): Promise<void> {
@@ -176,11 +185,24 @@ async function start(): Promise<void> {
     syncWithSaved(saved);
     afterInterventionsChanged();
   });
-  onFeatureVector((vector) => {
-    const prediction = onVector(vector);
-    if (prediction) onEnginePrediction(prediction, vector);
-    updateDebugPanel(vector, prediction, lastEngineDecision());
-  });
+  onFeatureVector(
+    failSafe(
+      'reading measurement',
+      (vector) => {
+        // Checked every 5 s: an updated or removed AdaptLens leaves this script orphaned.
+        if (!extensionAlive()) return shutDownOrphaned();
+        const prediction = onVector(vector);
+        if (prediction) onEnginePrediction(prediction, vector);
+        updateDebugPanel(vector, prediction, lastEngineDecision());
+      },
+      (error) => {
+        // Adaptations keep working; only measuring and suggesting stop on this page.
+        reportError('stopped measuring on this page after repeated errors', error);
+        stopEngine();
+        stopSensing();
+      },
+    ),
+  );
 
   const settings = await getSettings();
   onSettings(settings);
@@ -189,7 +211,27 @@ async function start(): Promise<void> {
   console.info(paused ? 'AdaptLens paused on this site' : 'AdaptLens active');
 }
 
+/**
+ * AdaptLens was updated, reloaded or removed while this page was open. This
+ * copy can no longer reach storage or the toolbar, so it restores the page and
+ * stops. Reloading the page starts the new version.
+ */
+function shutDownOrphaned(): void {
+  running = false;
+  stopReadAloud();
+  stopEngine();
+  stopSensing();
+  stopLabelling();
+  hideDebugPanel();
+  stopAnnotations();
+  undoAll();
+  stopObserver();
+  console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');
+}
+
 async function main(): Promise<void> {
+  // SVG and XML files have no text to adapt (and no <body>).
+  if (!isAdaptableDocument(document)) return;
   const settings = await getSettings();
   if (settings.consented) {
     await start();
@@ -206,4 +248,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((error: unknown) => console.error('AdaptLens: content script failed to start', error));
+main().catch((error: unknown) => reportError('content script failed to start', error));

@@ -1,4 +1,5 @@
 // Types shared by the content script, service worker and extension pages.
+import type { ReadAloudSettings } from '../features/read-aloud/settings';
 
 /** How much initiative the user lets AdaptLens take (the "automation cap"). */
 export type AutomationLevel = 'manual' | 'suggest' | 'automatic';
@@ -9,6 +10,7 @@ export type InterventionId =
   | 'focus-mode'
   | 'reading-ruler'
   | 'low-vision'
+  | 'migraine'
   | 'reader-view';
 
 export const INTERVENTION_IDS: readonly InterventionId[] = [
@@ -16,6 +18,7 @@ export const INTERVENTION_IDS: readonly InterventionId[] = [
   'focus-mode',
   'reading-ruler',
   'low-vision',
+  'migraine',
   'reader-view',
 ];
 
@@ -31,6 +34,8 @@ export interface Settings {
   labellingMode: boolean;
   /** Seconds of active reading between labelling questions. */
   labellingIntervalSec: number;
+  /** Shows the small Highlight / Add note toolbar when text is selected (M8). */
+  selectionToolbar: boolean;
 }
 
 /** Everything AdaptLens keeps in chrome.storage.local, by key. Grows each milestone. */
@@ -47,6 +52,60 @@ export interface StorageShape {
   userModel: StoredUserModel;
   /** What AdaptLens did and why, newest last (M6). Hostnames only, never full addresses. */
   activity: ActivityEvent[];
+  /** The user's highlights, notes and flagged problems (M8). */
+  annotations: Annotations;
+  /** Read-aloud speed, pitch and voice (M8.5). */
+  readAloud: ReadAloudSettings;
+}
+
+// ---------------------------------------------------------------------------
+// Annotations (M8). Made only by the user, kept on this device. Unlike the
+// activity log they hold the page address and the words highlighted: that is
+// what is needed to show a highlight again when the page is opened.
+
+export type HighlightColour = 'yellow' | 'green' | 'blue' | 'pink';
+export const HIGHLIGHT_COLOURS: readonly HighlightColour[] = ['yellow', 'green', 'blue', 'pink'];
+
+/** Where a note belongs: origin + path + query (no #fragment), e.g. "https://en.wikipedia.org/wiki/Dyslexia". */
+export type PageKey = string;
+
+export interface PageHighlight {
+  id: string;
+  page: PageKey;
+  site: string;
+  /** The page's title when highlighted, for the dashboard list. */
+  title: string;
+  createdAt: string;
+  /** The highlighted words, plus a little text before and after to find them again. */
+  quote: string;
+  prefix: string;
+  suffix: string;
+  colour: HighlightColour;
+  /** The user's note; empty for a plain highlight. */
+  note: string;
+}
+
+/** Kinds of accessibility problem a reader can flag (M8); the audit dashboard (M9) groups them. */
+export type FlagIssue = 'contrast' | 'small-text' | 'missing-alt' | 'keyboard' | 'motion' | 'layout' | 'other';
+export const FLAG_ISSUES: readonly FlagIssue[] = ['contrast', 'small-text', 'missing-alt', 'keyboard', 'motion', 'layout', 'other'];
+
+export interface ElementFlag {
+  id: string;
+  page: PageKey;
+  site: string;
+  title: string;
+  createdAt: string;
+  /** CSS selector of the flagged element, to find it again. */
+  selector: string;
+  /** Short description, e.g. 'img "Company logo"' or 'button "Subscribe"'. */
+  element: string;
+  issue: FlagIssue;
+  comment: string;
+}
+
+export interface Annotations {
+  highlights: PageHighlight[];
+  flags: ElementFlag[];
 }
 
 // ---------------------------------------------------------------------------
@@ -79,8 +138,8 @@ export interface ActivityEvent {
  * Reading needs the user may state in onboarding (all optional). Kept vague on
  * purpose: they describe what helps, not a diagnosis.
  */
-export type Trait = 'reading-difficulty' | 'attention' | 'low-vision';
-export const TRAITS: readonly Trait[] = ['reading-difficulty', 'attention', 'low-vision'];
+export type Trait = 'reading-difficulty' | 'attention' | 'low-vision' | 'light-sensitivity';
+export const TRAITS: readonly Trait[] = ['reading-difficulty', 'attention', 'low-vision', 'light-sensitivity'];
 
 /** Kind of site, used as context for learned preferences (M5 bandit). */
 export type SiteCategory = 'news' | 'docs' | 'forum' | 'other';
@@ -175,6 +234,17 @@ export interface LowVisionOptions {
   zoomPercent: number;
 }
 
+export type MigraineTone = 'dim' | 'soft';
+
+export interface MigraineOptions {
+  /** "dim": muted light text on a dark warm grey; "soft": muted dark text on a low-glare paper tone. */
+  tone: MigraineTone;
+  /** Strength of the warm (less blue) tint over the page, 0–40 %. */
+  warmthPercent: number;
+  /** Lower the brightness of images and video. */
+  dimImages: boolean;
+}
+
 /** The ruler and the reader view take no options yet. */
 export type NoOptions = Record<string, never>;
 
@@ -183,6 +253,7 @@ export interface InterventionOptions {
   'focus-mode': FocusOptions;
   'reading-ruler': NoOptions;
   'low-vision': LowVisionOptions;
+  migraine: MigraineOptions;
   'reader-view': NoOptions;
 }
 
@@ -196,6 +267,8 @@ export interface InterventionState {
   hostname: string;
   /** True when the user paused AdaptLens on this site. */
   paused: boolean;
+  /** Highlights and flags the user made on this page (M8). */
+  annotations?: { highlights: number; flags: number };
   /** The last change AdaptLens made on this tab and why, while it is still on (M6). */
   lastChange?: { id: InterventionId; text: string } | null;
 }
