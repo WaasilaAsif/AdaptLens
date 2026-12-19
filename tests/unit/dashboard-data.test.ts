@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installFakeChrome } from './fake-chrome';
-import { badgeLook, BADGE_COLORS } from '../../src/shared/badge';
+import { badgeColours, badgeLook } from '../../src/shared/badge';
+
+const BADGE_COLORS = badgeColours();
 import {
   addActivity,
   appendActivity,

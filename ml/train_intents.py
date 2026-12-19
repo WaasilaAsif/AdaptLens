@@ -56,6 +56,7 @@ CHECK_PHRASES = [
     "this page is too cluttered",
     "i cant focus at all",
     "make the text bigger",
+    "the text is too pale",
     "read this to me",
     "explain this",
     "undo",

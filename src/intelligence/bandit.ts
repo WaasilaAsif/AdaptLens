@@ -124,6 +124,7 @@ export const INTENT_CANDIDATES: Partial<Record<IntentName, readonly Intervention
   declutter: ['focus-mode', 'reader-view'],
   focus: ['reading-ruler', 'focus-mode'],
   'bigger-text': ['low-vision'],
+  'more-contrast': ['low-vision'],
   'easier-reading': ['reading-profile'],
   'too-bright': ['migraine'],
 };

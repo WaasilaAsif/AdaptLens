@@ -20,7 +20,7 @@ const CSS = TOKENS_CSS + `
   .panel {
     position: fixed; right: 12px; top: 12px; z-index: 2147483646;
     width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto;
-    font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px;
+    font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
     box-shadow: var(--shadow); padding: 10px 12px;
   }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -33,7 +33,7 @@ const CSS = TOKENS_CSS + `
   .bar { width: 70px; height: 6px; background: var(--lens-soft); border-radius: 3px; overflow: hidden; }
   .bar > span { display: block; height: 100%; background: var(--lens); }
   .meta { margin: 4px 0 0; color: var(--muted); }
-  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; padding: 8px; background: var(--lens-soft); border-radius: 10px; }
+  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; padding: 8px; background: var(--lens-soft); border-radius: 6px; }
   dl.prediction dt { font-weight: 700; }
   dl.prediction dd { margin: 0; font-variant-numeric: tabular-nums; }
   .hard { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }

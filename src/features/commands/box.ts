@@ -39,7 +39,9 @@ const CSS = TOKENS_CSS + `
     width: min(520px, calc(100vw - 32px)); max-height: 64vh; display: flex; flex-direction: column;
     background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
   }
-  label { display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; font-size: 13px; font-weight: 700; color: var(--lens); }
+  .head { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 0; }
+  label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--lens); }
+  .beta { font-size: 12px; color: var(--muted); }
   label::before { content: ''; width: 10px; height: 10px; border: 2.5px solid currentColor; border-radius: 50%; }
   input {
     margin: 8px 12px 12px; padding: 8px 12px; min-height: 40px; font: inherit; font-size: 16px; color: var(--ink);
@@ -141,7 +143,9 @@ export async function openBox(range: Range | null, run: RunIntent): Promise<void
   const status = el('p', { className: 'sr', testid: 'command-status' });
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  box.append(label, input, list, hint, status);
+  const beta = el('span', { className: 'beta', textContent: 'Beta', testid: 'command-beta' });
+  beta.title = 'Understands more ways of asking as example phrases are added.';
+  box.append(el('div', { className: 'head' }, label, beta), input, list, hint, status);
   shadow.append(el('style', { textContent: CSS }), box);
 
   const signal = state.listeners.signal;

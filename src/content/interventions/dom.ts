@@ -9,6 +9,38 @@ const STYLE_ATTR = 'data-adaptlens-style';
 const HOST_TAG = 'adaptlens-ui';
 const HOST_ATTR = 'data-adaptlens-host';
 
+// AdaptLens's own look on this page (shared/theme.ts): set on every shadow host
+// as data-theme / data-mode, which pick the token set in TOKENS_CSS.
+let hostTheme = 'ink-teal';
+let hostMode = 'light';
+/** Migraine-friendly mode dims the page, so AdaptLens's own surfaces go dark too. */
+const MIGRAINE_ATTR = 'data-adaptlens-migraine';
+
+function effectiveMode(): string {
+  return document.documentElement.hasAttribute(MIGRAINE_ATTR) ? 'dark' : hostMode;
+}
+
+function themeHost(host: Element): void {
+  host.setAttribute('data-theme', hostTheme);
+  host.setAttribute('data-mode', effectiveMode());
+}
+
+/** The user's theme and colour mode; updates every AdaptLens surface already on the page. */
+export function setHostTheme(theme: string, mode: string): void {
+  hostTheme = theme;
+  hostMode = mode;
+  refreshHostTheme();
+}
+
+/** Re-applies the theme (after migraine mode was switched on or off). */
+export function refreshHostTheme(): void {
+  document.querySelectorAll(`${HOST_TAG}[${HOST_ATTR}]`).forEach(themeHost);
+}
+
+export function currentHostTheme(): { theme: string; mode: string } {
+  return { theme: hostTheme, mode: effectiveMode() };
+}
+
 function styleElement(key: string): HTMLStyleElement | null {
   return document.querySelector<HTMLStyleElement>(`style[${STYLE_ATTR}="${key}"]`);
 }
@@ -55,6 +87,7 @@ export function ensureShadowRoot(key: string): ShadowRoot {
   host.setAttribute(HOST_ATTR, key);
   // all: initial stops page styles inherited through the host from leaking in.
   host.setAttribute('style', 'all: initial;');
+  themeHost(host);
   document.documentElement.appendChild(host);
   return host.attachShadow({ mode: 'open' });
 }

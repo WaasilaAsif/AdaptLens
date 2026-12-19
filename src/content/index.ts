@@ -16,6 +16,8 @@ import {
 import { flagOn, setCurrentFlags, type FeatureFlags } from '../shared/flags';
 import { INTERVENTION_IDS, isPerTab, type InterventionId, type InterventionState, type Settings } from '../shared/types';
 import { INITIAL_STATE } from '../intelligence/user-model';
+import { refreshHostTheme } from './interventions/dom';
+import { setPageTheme } from './ui/theme';
 import { onInterventionsChanged } from './interventions/contract';
 import { startObserver, stopObserver } from './interventions/observer';
 import {
@@ -96,6 +98,7 @@ async function runIntent(intent: Intent, said: string): Promise<RunResult> {
     case 'declutter':
     case 'focus':
     case 'bigger-text':
+    case 'more-contrast':
     case 'easier-reading':
     case 'too-bright': {
       const prediction = currentPrediction();
@@ -260,6 +263,8 @@ function onEndedHere(endedId?: InterventionId): void {
 
 /** Keeps the badge count and the SPA observer in step with what is active. */
 function afterInterventionsChanged(): void {
+  // Migraine-friendly mode turns AdaptLens's own surfaces dark.
+  refreshHostTheme();
   // Adaptations change the layout (font size, hidden sidebars), so re-measure the page.
   invalidatePageAnalysis();
   // Adaptations move paragraphs: the hard-parts marks follow once the layout settles.
@@ -344,6 +349,7 @@ const activateSafely = guarded('starting AdaptLens on this page', activate, deac
 /** Returns the start-up promise when this call starts AdaptLens on the page (awaited once, in start()). */
 function onSettings(settings: Settings): Promise<unknown> | void {
   lastSettings = settings;
+  setPageTheme(settings.theme, settings.colourMode);
   paused = isPausedHere(settings);
   const shouldRun = settings.consented && !paused;
   if (shouldRun && !running) {

@@ -33,7 +33,7 @@ export interface MapHandlers {
 // the bottom, 10 px wide, so the bottom-right cards (16 px from the edge) never
 // cover it, and it sits below every other AdaptLens surface.
 //
-// Marks are violet with a thin ring in the surface colour: the ring keeps them
+// Marks are in the theme's accent with a thin ring in the surface colour: the ring keeps them
 // visible on any page background, light or dark. A read section keeps its
 // place but turns grey.
 const CSS = TOKENS_CSS + `
@@ -52,15 +52,15 @@ const CSS = TOKENS_CSS + `
   }
   /*
    * At rest a 4 px, semi-transparent line, so it barely covers text that runs
-   * to the window edge (still at least 3:1 on white). Hover or keyboard focus
+   * to the window edge (75 %: at least 3.6:1 on white in every light theme; was 60 % with violet). Hover or keyboard focus
    * widens it to 8 px at full strength. A 1 px ring in the card colour keeps it
    * visible on dark pages.
    */
   .mark {
     display: block; width: 4px; height: 100%; min-height: 8px; border-radius: 2px;
-    background: var(--lens); opacity: 0.6; box-shadow: 0 0 0 1px var(--surface);
+    background: var(--lens); opacity: 0.75; box-shadow: 0 0 0 1px var(--surface);
   }
-  /* Read: grey instead of violet, so unread parts stand out whatever the page or colour scheme. */
+  /* Read: grey instead of the accent, so unread parts stand out whatever the page or colour scheme. */
   button.read .mark { background: var(--muted); }
   button:hover .mark, button:focus-visible .mark { width: 8px; opacity: 1; border-radius: 4px; }
   button:focus-visible { outline: none; }

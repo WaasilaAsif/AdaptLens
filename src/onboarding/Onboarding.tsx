@@ -3,11 +3,12 @@ import { getSettings, updateSettings } from '../shared/storage';
 import type { Settings } from '../shared/types';
 import { AutomationControl } from '../popup/AutomationControl';
 import { TraitsForm } from './TraitsForm';
+import { AppearancePicker } from './AppearancePicker';
 
 // Onboarding (M1 consent, M4 traits, M6 steps). Four short steps:
 //   1. what AdaptLens does and what it can access → consent
 //   2. reading needs (optional)
-//   3. how much AdaptLens may do on its own
+//   3. how much AdaptLens may do on its own, and how AdaptLens looks
 //   4. done, with where to find things
 // Nothing runs on any page until step 1's button is pressed.
 
@@ -117,6 +118,9 @@ export function Onboarding() {
             starts by suggesting, and only changes pages itself once it has learned what you keep.
           </p>
           <AutomationControl level={settings.automationLevel} />
+          <h2>How AdaptLens looks</h2>
+          <p className="muted">Comfort is personal. You can change this later on the dashboard.</p>
+          <AppearancePicker theme={settings.theme} mode={settings.colourMode} compact />
           <div className="actions">
             <button type="button" className="secondary" onClick={() => go('needs')}>
               Back
@@ -134,12 +138,14 @@ export function Onboarding() {
           <ul>
             <li>
               <strong>Toolbar button</strong> (pin it from the puzzle-piece menu): switch adaptations on or off,
-              change how much AdaptLens may do, pause a site. Its badge counts the changes on the page: blue for
-              yours, purple when AdaptLens made one, "II" when paused.
+              change how much AdaptLens may do, pause a site. Its badge counts the changes on the page, in one colour
+              for yours and in AdaptLens's accent colour when AdaptLens made one; "II" means paused.
             </li>
             <li>
               <strong>On a page</strong>: suggestions and explanations appear in a small card in the bottom-right corner.{' '}
-              <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> jumps to it; <kbd>Esc</kbd> closes it.
+              <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> jumps to it; <kbd>Esc</kbd> closes it.{' '}
+              <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> opens the command box (beta): say what you need in your own
+              words, like "this is too cluttered".
             </li>
             <li>
               <strong>Dashboard</strong>: what AdaptLens learned and did, and buttons to reset, export or delete it.

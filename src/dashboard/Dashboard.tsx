@@ -38,6 +38,7 @@ import { ADAPTATION_NAMES, CATEGORY_NAMES } from '../intelligence/explain';
 import { contextKey, forgetOptions, preferenceScore, unblockAdaptation } from '../intelligence/user-model';
 import { AutomationControl } from '../popup/AutomationControl';
 import { TraitsForm } from '../onboarding/TraitsForm';
+import { AppearancePicker } from '../onboarding/AppearancePicker';
 import { aiStatusText, checkOnDeviceAi, startModelDownload, type AiStatus } from '../shared/on-device-ai';
 
 // The dashboard (M6): everything AdaptLens knows and did, and the controls to
@@ -90,6 +91,14 @@ export function Dashboard() {
       <section aria-labelledby="level-heading">
         <h2 id="level-heading">How much AdaptLens may do</h2>
         {settings && <AutomationControl level={settings.automationLevel} />}
+      </section>
+      <section aria-labelledby="appearance-heading" data-testid="appearance-section">
+        <h2 id="appearance-heading">Appearance</h2>
+        <p className="muted">
+          How AdaptLens itself looks: this dashboard, the toolbar menu and the cards on pages. Pages you read keep
+          their own look unless an adaptation changes it.
+        </p>
+        {settings && <AppearancePicker theme={settings.theme} mode={settings.colourMode} />}
       </section>
       {model && <Learned model={model} />}
       {model && <Blocked model={model} />}
@@ -209,6 +218,7 @@ function Developer() {
 const DASHBOARD_SECTIONS: [string, string][] = [
   ['needs-heading', 'Reading needs'],
   ['level-heading', 'How much it may do'],
+  ['appearance-heading', 'Appearance'],
   ['learned-heading', 'What it learned'],
   ['blocked-heading', 'Never offered'],
   ['remembered-heading', 'Remembered choices'],
@@ -614,6 +624,10 @@ function About() {
           ).
         </li>
         <li>"Explain more" uses Gemini Nano, the model built into Chrome. It runs on this device.</li>
+        <li data-testid="commands-beta">
+          The command box (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>) is in beta: it understands more ways of
+          asking as we add example phrases.
+        </li>
         <li>
           Fonts: Atkinson Hyperlegible Next (
           <a href={file('licenses/OFL-AtkinsonHyperlegibleNext.txt')}>SIL Open Font Licence</a>) and OpenDyslexic (

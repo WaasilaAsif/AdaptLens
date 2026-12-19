@@ -10,6 +10,7 @@ import { readingBlocks } from '../../content/sensing/interaction';
 import { ensureStyle, removeStyle } from '../../content/interventions/dom';
 import { safely } from '../../content/guard';
 import { flagOn } from '../../shared/flags';
+import { pageMarkColours } from '../../content/ui/theme';
 import { groupRuns, pickHard, reasonText, scoreParagraph, textStats, type ReasonId, type TextStats } from './score';
 import { announce, hideMap, isMapShown, renderMap, type MarkView } from './map';
 
@@ -174,7 +175,7 @@ function flash(elements: readonly HTMLElement[]): void {
   range.setStartBefore(elements[0]!);
   range.setEndAfter(elements.at(-1)!);
   // Light enough that dark text keeps at least 4.5:1 on top.
-  ensureStyle('hard-parts', `::highlight(${FLASH}) { background-color: rgb(75 54 196 / 0.14); }`);
+  ensureStyle('hard-parts', `::highlight(${FLASH}) { background-color: ${pageMarkColours().lensTint}; }`);
   CSS.highlights.set(FLASH, new Highlight(range));
   flashTimer = window.setTimeout(clearFlash, FLASH_MS);
 }

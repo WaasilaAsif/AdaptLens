@@ -1,6 +1,7 @@
 // Types shared by the content script, service worker and extension pages.
 import type { ReadAloudSettings } from '../features/read-aloud/settings';
 import type { FeatureFlags } from './flags';
+import type { ColourMode, ThemeId } from './theme';
 
 /** How much initiative the user lets AdaptLens take (the "automation cap"). */
 export type AutomationLevel = 'manual' | 'suggest' | 'automatic';
@@ -37,6 +38,10 @@ export interface Settings {
   labellingIntervalSec: number;
   /** Shows the small Highlight / Add note toolbar when text is selected (M8). */
   selectionToolbar: boolean;
+  /** AdaptLens's own look (demo phase): one of three themes. */
+  theme: ThemeId;
+  /** Light (default), dark, or follow the operating system. */
+  colourMode: ColourMode;
 }
 
 /** Everything AdaptLens keeps in chrome.storage.local, by key. Grows each milestone. */
@@ -197,6 +202,7 @@ export type IntentName =
   | 'declutter'
   | 'focus'
   | 'bigger-text'
+  | 'more-contrast'
   | 'easier-reading'
   | 'too-bright'
   | 'read-aloud'
@@ -208,6 +214,7 @@ export const INTENT_NAMES: readonly IntentName[] = [
   'declutter',
   'focus',
   'bigger-text',
+  'more-contrast',
   'easier-reading',
   'too-bright',
   'read-aloud',

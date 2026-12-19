@@ -18,6 +18,7 @@ import {
 } from './dom';
 import { registerFonts, UI_FONT } from './fonts';
 import { onSafeClick } from '../guard';
+import { TOKENS_CSS } from '../ui/ui-kit';
 
 const KEY = 'focus';
 const HIDE = 'data-adaptlens-hide';
@@ -236,31 +237,18 @@ let sessionTimer: number | undefined;
 /** End time of the running countdown; 0 = none. */
 let sessionEndsAt = 0;
 
-const TIMER_CSS = `
-:host { all: initial; }
+const TIMER_CSS = TOKENS_CSS + `
 .timer { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
   display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px;
-  font: 15px/1.3 ${UI_FONT}; color: #1c2333; background: #ffffff;
-  border: 1px solid #d6dae4; border-radius: 16px; box-shadow: 0 8px 24px rgb(28 35 51 / 0.18); }
+  font: 15px/1.3 ${UI_FONT}; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow); }
 svg { width: 36px; height: 36px; flex: none; transform: rotate(-90deg); }
-.track { stroke: #e7e3fb; }
-.left { stroke: #4b36c4; transition: stroke-dashoffset 1s linear; }
+.track { stroke: var(--lens-soft-hover); }
+.left { stroke: var(--lens); transition: stroke-dashoffset 1s linear; }
 .text { display: grid; }
-.label { font-size: 12px; color: #545c6e; }
+.label { font-size: 12px; color: var(--muted); }
 .time { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-button { font: inherit; font-size: 14px; color: #4b36c4; background: #efecfd; border: 0;
-  border-radius: 10px; padding: 8px 12px; cursor: pointer; }
-button:hover { background: #e2ddfb; }
-button:focus-visible { outline: 3px solid #4b36c4; outline-offset: 2px; }
-@media (prefers-color-scheme: dark) {
-  .timer { color: #e9ebf2; background: #1e2330; border-color: #3a4152; }
-  .label { color: #aab1c2; }
-  .track { stroke: #33384a; }
-  .left { stroke: #a99bff; }
-  button { color: #e9e5ff; background: #3b3366; }
-  button:hover { background: #4a4080; }
-  button:focus-visible { outline-color: #a99bff; }
-}
+button { font-size: 14px; padding: 8px 12px; }
 @media (prefers-reduced-motion: reduce) { .left { transition: none; } }`;
 
 const RING = 2 * Math.PI * 15;
@@ -288,7 +276,7 @@ function startSession(endsAt: number, minutes: number): void {
 
   const shadow = ensureShadowRoot(TIMER_HOST);
   shadow.innerHTML = `<style>${TIMER_CSS}</style>
-<div class="timer">
+<div class="timer al">
   <svg viewBox="0 0 36 36" aria-hidden="true">
     <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4"></circle>
     <circle class="left" cx="18" cy="18" r="15" fill="none" stroke-width="4" stroke-linecap="round"

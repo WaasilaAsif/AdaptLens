@@ -39,7 +39,7 @@ const CARD_CSS = BASE_CSS + `
     font-size: 13px; max-height: 5.5em; overflow: auto; }
   label { display: block; font-size: 13px; margin-bottom: 4px; }
   textarea { width: 100%; min-height: 80px; font: inherit; color: var(--ink); background: var(--surface);
-    border: 1px solid var(--rule); border-radius: 10px; padding: 8px; resize: vertical; }
+    border: 1px solid var(--rule); border-radius: 6px; padding: 8px; resize: vertical; }
   textarea:focus-visible { outline: 3px solid var(--lens); outline-offset: 1px; }
   fieldset { border: 0; padding: 0; margin: 10px 0 4px; display: flex; gap: 8px; align-items: center; }
   legend { font-size: 13px; float: left; margin-right: 8px; }

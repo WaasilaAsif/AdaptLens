@@ -39,7 +39,7 @@ function share(model: StoredUserModel, runs = 2000): Record<string, number> {
 
 describe('typed requests in the bandit', () => {
   it('every adaptation request has candidates, and every candidate is a real adaptation', () => {
-    for (const intent of ['declutter', 'focus', 'bigger-text', 'easier-reading', 'too-bright'] as const) {
+    for (const intent of ['declutter', 'focus', 'bigger-text', 'more-contrast', 'easier-reading', 'too-bright'] as const) {
       const candidates = INTENT_CANDIDATES[intent] ?? [];
       expect(candidates.length).toBeGreaterThan(0);
       for (const id of candidates) expect(INTERVENTION_IDS).toContain(id);
@@ -79,6 +79,14 @@ describe('typed requests in the bandit', () => {
     for (let i = 0; i < 20; i++) expect(chooseForIntent(model, { intent: 'declutter', category: 'news', active: [] }, seeded(i))?.id).toBe('reader-view');
     const all: StoredUserModel = { ...empty(), blocked: { news: ['low-vision'] } };
     expect(chooseForIntent(all, { intent: 'bigger-text', category: 'news', active: [] })?.id).toBe('low-vision');
+  });
+
+  it('"more contrast" is its own request, answered by low-vision mode, and learned separately from "bigger text"', () => {
+    expect(chooseForIntent(empty(), { intent: 'more-contrast', category: 'news', active: [] })?.id).toBe('low-vision');
+    const model = recordIntentOutcome(empty(), 'more-contrast', 'low-vision', 'kept');
+    expect(intentCounts(model, 'more-contrast', 'low-vision', true)).toEqual({ kept: 3, undone: 1 });
+    expect(intentCounts(model, 'bigger-text', 'low-vision', true)).toEqual({ kept: 2, undone: 1 });
+    expect(migrateUserModel(JSON.parse(JSON.stringify(model))).intentPrefs).toEqual({ 'more-contrast': { 'low-vision': { kept: 1, undone: 0 } } });
   });
 
   it('an exact command names one adaptation and skips the choice', () => {
@@ -131,7 +139,9 @@ describe('typed requests in the controller', () => {
 describe('command box actions', () => {
   it('covers every request, with a "Did you mean" wording for each', () => {
     for (const intent of INTENT_NAMES) {
-      expect(COMMANDS.some((command) => command.intent === intent)).toBe(true);
+      // An action for it in the list: its own, or the adaptation that answers it (more-contrast → Low-vision mode).
+      const candidates = INTENT_CANDIDATES[intent] ?? [];
+      expect(COMMANDS.some((command) => command.intent === intent || (command.adaptation !== undefined && candidates.includes(command.adaptation)))).toBe(true);
       expect(INTENT_TEXT[intent].length).toBeGreaterThan(0);
     }
     expect(new Set(COMMANDS.map((command) => command.id)).size).toBe(COMMANDS.length);

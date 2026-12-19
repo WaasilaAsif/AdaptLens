@@ -80,7 +80,7 @@ const CSS = TOKENS_CSS + `
   .prompt {
     position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
     width: min(320px, calc(100vw - 32px)); padding: 14px 16px;
-    background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
   }
   :host-context(html[data-adaptlens-focus-timer]) .prompt { bottom: 84px; }
   h2 { font-size: 16px; margin: 0 0 4px; }

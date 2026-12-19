@@ -35,6 +35,7 @@ export const INTENT_TEXT: Record<IntentName, string> = {
   declutter: 'Hide the clutter on this page',
   focus: 'Help me keep my place',
   'bigger-text': 'Bigger, clearer text',
+  'more-contrast': 'Stronger contrast',
   'easier-reading': 'Text that is easier to read',
   'too-bright': 'Calmer, dimmer colours',
   'read-aloud': 'Read it aloud',

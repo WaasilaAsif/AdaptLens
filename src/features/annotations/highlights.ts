@@ -5,6 +5,7 @@
 import type { HighlightColour, PageHighlight } from '../../shared/types';
 import { HIGHLIGHT_COLOURS } from '../../shared/types';
 import { ensureStyle, removeStyle } from '../../content/interventions/dom';
+import { pageMarkColours } from '../../content/ui/theme';
 import { anchor, buildTextIndex } from './anchor';
 
 const STYLE_KEY = 'annotations';
@@ -19,10 +20,12 @@ const COLOURS: Record<HighlightColour, string> = {
   pink: 'rgb(255 120 180 / 0.40)',
 };
 
-const HIGHLIGHT_CSS = [
-  ...HIGHLIGHT_COLOURS.map((colour) => `::highlight(${nameOf(colour)}) { background-color: ${COLOURS[colour]}; }`),
-  `::highlight(${NOTE}) { text-decoration: underline wavy rgb(75 54 196); text-decoration-thickness: 2px; }`,
-].join('\n');
+/** The reader's colours stay as they are; the note underline is AdaptLens's accent. */
+const highlightCss = (): string =>
+  [
+    ...HIGHLIGHT_COLOURS.map((colour) => `::highlight(${nameOf(colour)}) { background-color: ${COLOURS[colour]}; }`),
+    `::highlight(${NOTE}) { text-decoration: underline wavy ${pageMarkColours().lens}; text-decoration-thickness: 2px; }`,
+  ].join('\n');
 
 /** Ranges shown on this page, by highlight id. */
 const shown = new Map<string, { range: Range; highlight: PageHighlight }>();
@@ -55,7 +58,7 @@ export function renderHighlights(highlights: readonly PageHighlight[]): number {
     if (range !== null) shown.set(highlight.id, { range, highlight });
   }
   if (!isSupported()) return shown.size;
-  ensureStyle(STYLE_KEY, HIGHLIGHT_CSS);
+  ensureStyle(STYLE_KEY, highlightCss());
   for (const colour of HIGHLIGHT_COLOURS) {
     const ranges = [...shown.values()].filter((item) => item.highlight.colour === colour).map((item) => item.range);
     if (ranges.length > 0) globalThis.CSS.highlights.set(nameOf(colour), new Highlight(...ranges));

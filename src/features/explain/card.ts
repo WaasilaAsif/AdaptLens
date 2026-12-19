@@ -67,11 +67,13 @@ const CSS = TOKENS_CSS + `
   .source, .label, .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
   .depth { border: 0; margin: 0 0 10px; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .depth legend { float: left; font-size: 13px; color: var(--muted); margin-right: 4px; }
-  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .seg { display: inline-flex; }
   .seg label { position: relative; }
   .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-  .seg span { display: block; padding: 4px 10px; font-size: 13px; min-height: 28px; line-height: 20px; }
-  .seg label + label span { border-left: 1px solid var(--rule); }
+  .seg span { display: block; padding: 7px 12px; font-size: 13px; min-height: 36px; line-height: 20px; border: 1px solid var(--rule); }
+  .seg label:first-child span { border-radius: 6px 0 0 6px; }
+  .seg label:last-child span { border-radius: 0 6px 6px 0; }
+  .seg label + label span { border-left: 0; }
   .seg input:checked + span { background: var(--lens); color: var(--lens-on); font-weight: 700; }
   .seg input:not(:checked):hover + span { background: var(--lens-soft); }
   .seg input:focus-visible + span { outline: 3px solid var(--lens); outline-offset: -3px; }

@@ -31,6 +31,7 @@ import {
 } from './types';
 import { DEFAULT_READ_ALOUD, sanitiseReadAloud, type ReadAloudSettings } from '../features/read-aloud/settings';
 import { ALL_ON, sanitiseFlags, type FeatureFlags } from './flags';
+import { DEFAULT_MODE, DEFAULT_THEME, isColourMode, isThemeId } from './theme';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -40,6 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   labellingMode: false,
   labellingIntervalSec: 60,
   selectionToolbar: true,
+  theme: DEFAULT_THEME,
+  colourMode: DEFAULT_MODE,
 };
 
 const DEFAULTS: StorageShape = {
@@ -150,6 +153,8 @@ export function sanitiseSettings(stored: unknown): Settings {
       : [],
     debugPanel: pick('debugPanel', (v) => typeof v === 'boolean'),
     labellingMode: pick('labellingMode', (v) => typeof v === 'boolean'),
+    theme: pick('theme', isThemeId),
+    colourMode: pick('colourMode', isColourMode),
     labellingIntervalSec: pick('labellingIntervalSec', (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1),
     selectionToolbar: pick('selectionToolbar', (v) => typeof v === 'boolean'),
   };

@@ -18,7 +18,7 @@ const PICKER = 'flag-picker';
 
 const FLAG_CSS = BASE_CSS + `
   .outline { position: fixed; z-index: 2147483646; pointer-events: none; border: 3px solid var(--lens);
-    border-radius: 6px; background: rgb(75 54 196 / 0.08); display: none; }
+    border-radius: 6px; background: color-mix(in srgb, var(--lens) 8%, transparent); display: none; }
   h2 { font-size: 15px; margin: 0 0 6px; }
   .element { font-size: 13px; color: var(--muted); margin-bottom: 8px; overflow-wrap: anywhere; }
   fieldset { border: 0; margin: 0 0 8px; padding: 0; }
@@ -26,7 +26,7 @@ const FLAG_CSS = BASE_CSS + `
   fieldset label { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
   input[type='radio'] { accent-color: var(--lens); margin: 0; }
   textarea { width: 100%; min-height: 60px; font: inherit; color: var(--ink); background: var(--surface);
-    border: 1px solid var(--rule); border-radius: 10px; padding: 8px; }
+    border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
   .comment { display: block; font-size: 13px; margin-bottom: 4px; }
 `;
 
