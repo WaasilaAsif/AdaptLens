@@ -124,14 +124,14 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | Milestone | Tier | Features |
 |---|---|---|
 | **M1 Scaffold** | Baseline | Repo, MV3 manifest, message passing, storage, sample pages, test setup |
-| **M2 Interventions** | Baseline | Reading profiles (font, spacing, line height, contrast), focus mode + timed sessions, reading ruler, low-vision mode (contrast, magnification, focus indicators), reader view fallback, SPA re-apply |
+| **M2 Interventions** | Baseline | Reading profiles (font, spacing, line height, contrast), focus mode + timed sessions, reading ruler, low-vision mode (contrast, magnification, focus indicators), migraine-friendly mode (calm colours, no motion, warm tint; added after M7), reader view fallback, SPA re-apply |
 | **M3 Sensing** | Baseline | Interaction signals (scroll-backs, dwell, zoom, selection, tab switches, cursor idle), page analysis (density, line length, readability, clutter), feature vector, labelling mode for pilot data |
 | **M4 User model + prediction** | Baseline | User model (traits, learned preferences, current state), cold-start rules, site category, struggle classifier, page-difficulty prediction on load |
 | **M5 Adaptation + initiative** | Baseline | Contextual bandit, mixed-initiative controller, automation levels + user cap, pause on site |
 | **M6 Interface** | Baseline | Explanation toast with Undo / "Don't do this again", suggestion chip, status badge, popup, onboarding with permission explanations, dashboard model controls (view, reset, export, delete) |
 | **M7 Tests + hardening** | Baseline | Unit + E2E tests, real-site breakage check, architecture and decisions docs |
 | **M8 Annotations** | Planned | Highlights and notes saved per page, flag-an-element tool for accessibility issues |
-| **M8.5 Read aloud** | Planned | Select text → "Read aloud" button; on-device voices only, with speed, voice and pause/stop; each sentence is highlighted while it is read; also works in reader view and from the keyboard |
+| **M8.5 Read aloud** | Done | Select text → "Read aloud" button (or Alt+Shift+R); on-device voices only, with speed, pitch, voice (grouped by language, Try voice) and pause/stop; each sentence is highlighted while it is read; also works in reader view and from the keyboard |
 | **M9 Audit dashboard** | Planned | axe-core WCAG audit per site, accessibility score, flagged issues grouped per site, exportable report |
 | **M10 On-device AI** | Planned | Text simplification shown beside the original, generated alt text for unlabelled images (marked auto-generated) |
 | **M11 Captions** | Stretch | Live captions for uncaptioned video |
@@ -176,9 +176,10 @@ The user study (no extension vs static settings vs AdaptLens; reading time, comp
 - No network requests from the extension. No accounts.
 - Permissions: `storage`, `activeTab`, `scripting`. Content scripts run on `<all_urls>` only after onboarding consent.
 - Users can view, reset, export and delete everything the model has learned from the dashboard.
+- Highlights and notes (M8) are the one place a page address and page words are stored: that is needed to show a highlight again. They stay on the device and can be deleted one by one or all at once.
 
 ---
 
 ## Use of AI tools
 
-Claude Code was used as a coding assistant under the team's direction. All changes were reviewed, tested and committed by the team.
+Claude Code was used as a coding assistant under the team's direction. All changes were reviewed, tested and committed by the team.

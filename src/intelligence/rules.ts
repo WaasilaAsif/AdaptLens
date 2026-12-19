@@ -33,6 +33,8 @@ const TRAIT_BOOSTS: Record<Trait, Partial<Record<InterventionId, number>>> = {
   attention: { 'focus-mode': 3, 'reader-view': 2, 'reading-ruler': 1 },
   // Contrast and magnification first; bigger spacing helps too.
   'low-vision': { 'low-vision': 4, 'reading-profile': 1 },
+  // Glare, bright backgrounds and motion are common migraine triggers.
+  'light-sensitivity': { migraine: 4, 'focus-mode': 1 },
 };
 
 /**

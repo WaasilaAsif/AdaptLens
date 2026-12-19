@@ -69,6 +69,8 @@ export type TabMessage =
   /** "Is the content script running on this tab?" No reply means it is not. */
   | { type: 'PING_CONTENT' }
   | { type: 'GET_INTERVENTIONS' }
+  /** Starts "Flag a problem" on the page (M8). */
+  | { type: 'START_FLAGGING' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -82,6 +84,7 @@ export type TabMessageType = TabMessage['type'];
 export type TabResponseFor = {
   PING_CONTENT: { ok: true };
   GET_INTERVENTIONS: InterventionState;
+  START_FLAGGING: { ok: boolean };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -96,6 +99,7 @@ export function isTabMessage(value: unknown): value is TabMessage {
   switch (candidate.type) {
     case 'PING_CONTENT':
     case 'GET_INTERVENTIONS':
+    case 'START_FLAGGING':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (

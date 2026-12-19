@@ -45,6 +45,7 @@ const VARIANTS: { id: string; label: string; options?: Record<string, unknown> }
   { id: 'focus-mode', label: 'Focus mode' },
   { id: 'reading-ruler', label: 'Reading ruler' },
   { id: 'low-vision', label: 'Low-vision' },
+  { id: 'migraine', label: 'Migraine' },
   { id: 'reader-view', label: 'Reader view' },
 ];
 

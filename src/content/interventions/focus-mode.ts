@@ -16,18 +16,29 @@ import {
   removeStyle,
   setRootFlag,
 } from './dom';
+import { registerFonts, UI_FONT } from './fonts';
 
 const KEY = 'focus';
 const HIDE = 'data-adaptlens-hide';
 const UNSTICK = 'data-adaptlens-unstick';
 const PAUSED = 'data-adaptlens-paused';
+const WIDEN = 'data-adaptlens-widen';
 const TIMER_HOST = 'focus-timer';
+/** Root flag while the countdown shows, so other AdaptLens cards sit above it. */
+const TIMER_FLAG = 'focus-timer';
+
+/** How far up from the main text to look for the layout row that held the sidebars. */
+const MAX_WIDEN_DEPTH = 6;
 
 /** Most elements checked for fixed/sticky position per pass, to bound the cost on huge pages. */
 const MAX_POSITION_CHECKS = 5000;
 
+// The widened column fills the space the sidebars left (grid or flex rows) and is
+// centred, so the text does not sit in a narrow strip on the left.
 const CSS = `[${HIDE}] { display: none !important; }
-[${UNSTICK}] { position: static !important; }`;
+[${UNSTICK}] { position: static !important; }
+[${WIDEN}] { grid-column: 1 / -1 !important; flex: 1 1 auto !important; width: auto !important;
+  max-width: 64rem !important; margin-inline: auto !important; box-sizing: border-box !important; }`;
 
 let current: FocusOptions | null = null;
 
@@ -188,6 +199,33 @@ function markClutter(options: FocusOptions): void {
     else mark(element, UNSTICK, HIDE, position);
   }
   pauseAutoplay();
+  widenMainColumn(main);
+}
+
+/**
+ * Hiding sidebars leaves their grid or flex tracks empty, and the article keeps
+ * its narrow column. Find the element on the article's path whose siblings were
+ * hidden (the article's column in the layout row) and let it take the row.
+ * Pages where nothing next to the article was hidden are left as they are.
+ */
+export function findColumnToWiden(main: Element | null): Element | null {
+  let element = main;
+  for (let depth = 0; element !== null && depth < MAX_WIDEN_DEPTH; depth++) {
+    const parent: Element | null = element.parentElement;
+    if (parent === null || parent === document.documentElement) return null;
+    const current = element;
+    if ([...parent.children].some((sibling) => sibling !== current && sibling.hasAttribute(HIDE))) return current;
+    element = parent;
+  }
+  return null;
+}
+
+function widenMainColumn(main: Element | null): void {
+  const column = findColumnToWiden(main);
+  for (const element of document.querySelectorAll(`[${WIDEN}]`)) {
+    if (element !== column) element.removeAttribute(WIDEN);
+  }
+  if (column !== null && !column.hasAttribute(WIDEN)) column.setAttribute(WIDEN, '');
 }
 
 // ---------------------------------------------------------------------------
@@ -198,13 +236,33 @@ let sessionTimer: number | undefined;
 let sessionEndsAt = 0;
 
 const TIMER_CSS = `
-.pill { position: fixed; left: 16px; bottom: 16px; z-index: 2147483647;
-  display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 999px;
-  background: #1b1b1f; color: #ffffff; font: 14px/1.4 system-ui, sans-serif;
-  box-shadow: 0 2px 8px rgba(0,0,0,.3); }
-button { font: inherit; color: #1b1b1f; background: #ffffff; border: 0; border-radius: 999px;
-  padding: 4px 10px; cursor: pointer; }
-button:focus-visible { outline: 3px solid #ffb4ab; outline-offset: 2px; }`;
+:host { all: initial; }
+.timer { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px;
+  font: 15px/1.3 ${UI_FONT}; color: #1c2333; background: #ffffff;
+  border: 1px solid #d6dae4; border-radius: 16px; box-shadow: 0 8px 24px rgb(28 35 51 / 0.18); }
+svg { width: 36px; height: 36px; flex: none; transform: rotate(-90deg); }
+.track { stroke: #e7e3fb; }
+.left { stroke: #4b36c4; transition: stroke-dashoffset 1s linear; }
+.text { display: grid; }
+.label { font-size: 12px; color: #545c6e; }
+.time { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+button { font: inherit; font-size: 14px; color: #4b36c4; background: #efecfd; border: 0;
+  border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+button:hover { background: #e2ddfb; }
+button:focus-visible { outline: 3px solid #4b36c4; outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  .timer { color: #e9ebf2; background: #1e2330; border-color: #3a4152; }
+  .label { color: #aab1c2; }
+  .track { stroke: #33384a; }
+  .left { stroke: #a99bff; }
+  button { color: #e9e5ff; background: #3b3366; }
+  button:hover { background: #4a4080; }
+  button:focus-visible { outline-color: #a99bff; }
+}
+@media (prefers-reduced-motion: reduce) { .left { transition: none; } }`;
+
+const RING = 2 * Math.PI * 15;
 
 function formatRemaining(milliseconds: number): string {
   const totalSeconds = Math.max(0, Math.round(milliseconds / 1000));
@@ -218,24 +276,39 @@ function stopSession(): void {
   sessionTimer = undefined;
   sessionEndsAt = 0;
   removeShadowHost(TIMER_HOST);
+  clearRootFlag(TIMER_FLAG);
 }
 
-function startSession(endsAt: number): void {
+function startSession(endsAt: number, minutes: number): void {
   stopSession();
   sessionEndsAt = endsAt;
+  registerFonts();
+  setRootFlag(TIMER_FLAG);
 
   const shadow = ensureShadowRoot(TIMER_HOST);
   shadow.innerHTML = `<style>${TIMER_CSS}</style>
-<div class="pill">
-  <span role="timer" aria-label="Focus session time left"></span>
+<div class="timer">
+  <svg viewBox="0 0 36 36" aria-hidden="true">
+    <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4"></circle>
+    <circle class="left" cx="18" cy="18" r="15" fill="none" stroke-width="4" stroke-linecap="round"
+      stroke-dasharray="${RING}"></circle>
+  </svg>
+  <div class="text">
+    <span class="label" aria-hidden="true">Focus session</span>
+    <span class="time" role="timer" aria-label="Focus session time left"></span>
+  </div>
   <button type="button">Stop focus session</button>
 </div>`;
-  const display = shadow.querySelector('span')!;
+  const display = shadow.querySelector<HTMLElement>('.time')!;
+  const ring = shadow.querySelector<SVGCircleElement>('.left')!;
   shadow.querySelector('button')!.addEventListener('click', () => endFocus());
+  const total = Math.max(1, minutes) * 60_000;
 
   const tick = () => {
     const remaining = endsAt - Date.now();
+    // Screen readers and tests read "Focus: 14:59 left"; sighted users see the ring and the time.
     display.textContent = `Focus: ${formatRemaining(remaining)} left`;
+    ring.style.strokeDashoffset = String(RING * (1 - Math.min(1, Math.max(0, remaining) / total)));
     if (remaining <= 0) endFocus();
   };
   tick();
@@ -275,7 +348,7 @@ export const focusMode: Intervention<FocusOptions> = {
     // already passed (e.g. no tab was open when it ran out), the first tick ends
     // focus mode straight away, before the page is painted.
     if (current.sessionEndsAt === 0) stopSession();
-    else if (current.sessionEndsAt !== sessionEndsAt) startSession(current.sessionEndsAt);
+    else if (current.sessionEndsAt !== sessionEndsAt) startSession(current.sessionEndsAt, current.sessionMinutes);
     return { ok: true };
   },
 
@@ -286,6 +359,7 @@ export const focusMode: Intervention<FocusOptions> = {
     clearMarker(UNSTICK);
     // Paused media stay paused: resuming something the user did not start would be surprising.
     clearMarker(PAUSED);
+    clearMarker(WIDEN);
     removeStyle(KEY);
     clearRootFlag(KEY);
   },

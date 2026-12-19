@@ -1,9 +1,16 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
 import {
+  FLAG_ISSUES,
+  HIGHLIGHT_COLOURS,
   INTERVENTION_IDS,
   SITE_CATEGORIES,
   TRAITS,
   type ActivityEvent,
+  type Annotations,
+  type ElementFlag,
+  type FlagIssue,
+  type HighlightColour,
+  type PageHighlight,
   type AutomationLevel,
   type ContextKey,
   type InterventionId,
@@ -16,6 +23,7 @@ import {
   type StoredUserModel,
   type Trait,
 } from './types';
+import { DEFAULT_READ_ALOUD, sanitiseReadAloud, type ReadAloudSettings } from '../features/read-aloud/settings';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -24,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   debugPanel: false,
   labellingMode: false,
   labellingIntervalSec: 60,
+  selectionToolbar: true,
 };
 
 const DEFAULTS: StorageShape = {
@@ -32,6 +41,8 @@ const DEFAULTS: StorageShape = {
   labels: [],
   userModel: { version: 2, traits: [], preferences: {}, blocked: {}, options: {} },
   activity: [],
+  annotations: { highlights: [], flags: [] },
+  readAloud: DEFAULT_READ_ALOUD,
 };
 
 /** Every key AdaptLens stores (for export). */
@@ -84,7 +95,13 @@ export async function exportAllData(now = new Date()): Promise<DataExport> {
   for (const key of STORAGE_KEYS) data[key] = await getItem(key);
   const settings = sanitiseSettings(data.settings);
   const userModel = migrateUserModel(data.userModel);
-  return { format: DATA_EXPORT_FORMAT, exportedAt: now.toISOString(), data: { ...(data as StorageShape), settings, userModel } };
+  const annotations = sanitiseAnnotations(data.annotations);
+  const readAloud = sanitiseReadAloud(data.readAloud);
+  return {
+    format: DATA_EXPORT_FORMAT,
+    exportedAt: now.toISOString(),
+    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -123,6 +140,7 @@ export function sanitiseSettings(stored: unknown): Settings {
     debugPanel: pick('debugPanel', (v) => typeof v === 'boolean'),
     labellingMode: pick('labellingMode', (v) => typeof v === 'boolean'),
     labellingIntervalSec: pick('labellingIntervalSec', (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1),
+    selectionToolbar: pick('selectionToolbar', (v) => typeof v === 'boolean'),
   };
 }
 
@@ -344,4 +362,95 @@ export function onActivityChanged(listener: (log: ActivityEvent[]) => void): () 
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Annotations (M8): highlights, notes and flagged problems.
+
+/** Far below Chrome's 10 MB quota even with long notes. */
+export const MAX_HIGHLIGHTS = 2000;
+export const MAX_FLAGS = 2000;
+export const MAX_QUOTE = 500;
+export const MAX_NOTE = 2000;
+
+const text = (value: unknown, max: number): string | null => (typeof value === 'string' ? value.slice(0, max) : null);
+
+function sanitiseHighlight(value: unknown): PageHighlight | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id, 100);
+  const page = text(value.page, 2000);
+  const quote = text(value.quote, MAX_QUOTE);
+  if (!id || !page || !quote) return null;
+  return {
+    id,
+    page,
+    site: text(value.site, 300) ?? '',
+    title: text(value.title, 200) ?? '',
+    createdAt: text(value.createdAt, 40) ?? '',
+    quote,
+    prefix: text(value.prefix, 64) ?? '',
+    suffix: text(value.suffix, 64) ?? '',
+    colour: HIGHLIGHT_COLOURS.includes(value.colour as HighlightColour) ? (value.colour as HighlightColour) : 'yellow',
+    note: text(value.note, MAX_NOTE) ?? '',
+  };
+}
+
+function sanitiseFlag(value: unknown): ElementFlag | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id, 100);
+  const page = text(value.page, 2000);
+  if (!id || !page || !FLAG_ISSUES.includes(value.issue as FlagIssue)) return null;
+  return {
+    id,
+    page,
+    site: text(value.site, 300) ?? '',
+    title: text(value.title, 200) ?? '',
+    createdAt: text(value.createdAt, 40) ?? '',
+    selector: text(value.selector, 1000) ?? '',
+    element: text(value.element, 200) ?? '',
+    issue: value.issue as FlagIssue,
+    comment: text(value.comment, MAX_NOTE) ?? '',
+  };
+}
+
+export function sanitiseAnnotations(stored: unknown): Annotations {
+  const raw = isRecord(stored) ? stored : {};
+  const list = <T>(value: unknown, clean: (item: unknown) => T | null, max: number): T[] =>
+    Array.isArray(value) ? value.map(clean).filter((item): item is T => item !== null).slice(-max) : [];
+  return {
+    highlights: list(raw.highlights, sanitiseHighlight, MAX_HIGHLIGHTS),
+    flags: list(raw.flags, sanitiseFlag, MAX_FLAGS),
+  };
+}
+
+export async function getAnnotations(): Promise<Annotations> {
+  return sanitiseAnnotations(await getItem('annotations'));
+}
+
+/** Read, change and save in one step. Returns what was saved. */
+export async function updateAnnotations(change: (current: Annotations) => Annotations): Promise<Annotations> {
+  const next = sanitiseAnnotations(change(await getAnnotations()));
+  await setItem('annotations', next);
+  return next;
+}
+
+export function onAnnotationsChanged(listener: (annotations: Annotations) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.annotations;
+    if (area !== 'local' || change === undefined) return;
+    listener(sanitiseAnnotations(change.newValue));
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Read aloud (M8.5): speed, pitch and voice, sanitised like everything else.
+
+export async function getReadAloud(): Promise<ReadAloudSettings> {
+  return sanitiseReadAloud(await getItem('readAloud'));
+}
+
+export async function setReadAloud(value: ReadAloudSettings): Promise<void> {
+  await setItem('readAloud', sanitiseReadAloud(value));
 }

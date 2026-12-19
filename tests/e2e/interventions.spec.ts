@@ -148,6 +148,9 @@ test('reader view is keyboard-operable: focus starts inside and Escape closes it
 
   await page.bringToFront();
   await page.keyboard.press('Tab');
+  // M8.5 added "Read aloud" before Close in the reader's top bar.
+  await expect(page.getByRole('button', { name: 'Read aloud' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Close reader view' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(readerDialog(page)).toHaveCount(0);
@@ -189,8 +192,8 @@ test('stopping a focus session in one tab ends focus mode in every tab', async (
   const second = await openSample(handle, 'dense-article.html');
   const popup = await openPopupFor(handle, first);
 
-  await popup.getByLabel('Timed session').selectOption('15');
   await popup.getByTestId('toggle-focus-mode').click();
+  await popup.getByLabel('Timed session').selectOption('15');
   const stop = first.getByRole('button', { name: 'Stop focus session' });
   await expect(stop).toBeVisible();
   await expect(second.getByRole('button', { name: 'Stop focus session' })).toBeVisible();

@@ -28,6 +28,8 @@ import { lastEngineChange, noteSwitchedOff, lastEngineDecision, onEnginePredicti
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
+import { startReadAloud, stopReadAloud } from '../features/read-aloud';
+import { annotationCounts, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
 /** Running = consented and not paused here. */
@@ -41,7 +43,7 @@ function isPausedHere(settings: Settings): boolean {
 
 /** What the popup is told about this tab. */
 function pageState(): InterventionState {
-  return { ...getInterventionState(paused), lastChange: lastEngineChange() };
+  return { ...getInterventionState(paused), lastChange: lastEngineChange(), annotations: annotationCounts() };
 }
 
 function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type']] {
@@ -50,6 +52,8 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
       return { ok: true };
     case 'GET_INTERVENTIONS':
       return pageState();
+    case 'START_FLAGGING':
+      return { ok: flagProblem() };
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
         const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
@@ -103,6 +107,8 @@ function applyResearchSettings(settings: Settings): void {
 async function activate(settings: Settings): Promise<void> {
   if (running) return;
   running = true;
+  // Read aloud only answers the user's own Alt+Shift+R or button press; it watches nothing.
+  startReadAloud();
   // Adaptations switched on in the popup apply to every tab, including ones
   // opened later, so the user does not have to switch them on again per tab.
   syncWithSaved(await getAdaptations());
@@ -119,16 +125,19 @@ async function activate(settings: Settings): Promise<void> {
   predictPageOnLoad(computeVectorNow());
   await startEngine({ afterChange: afterInterventionsChanged }, settings.automationLevel);
   applyResearchSettings(settings);
+  await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
 }
 
 /** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
 function deactivate(): void {
   if (!running) return;
   running = false;
+  stopReadAloud();
   stopEngine();
   stopSensing();
   stopLabelling();
   hideDebugPanel();
+  stopAnnotations();
   undoAll();
   afterInterventionsChanged();
 }
@@ -152,6 +161,7 @@ function onSettings(settings: Settings): void {
   }
   setAutomationLevel(settings.automationLevel);
   applyResearchSettings(settings);
+  setSelectionToolbar(settings.selectionToolbar);
 }
 
 async function start(): Promise<void> {
@@ -208,10 +218,12 @@ async function start(): Promise<void> {
  */
 function shutDownOrphaned(): void {
   running = false;
+  stopReadAloud();
   stopEngine();
   stopSensing();
   stopLabelling();
   hideDebugPanel();
+  stopAnnotations();
   undoAll();
   stopObserver();
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');

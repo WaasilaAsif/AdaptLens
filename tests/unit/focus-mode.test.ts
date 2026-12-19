@@ -81,3 +81,21 @@ describe('focus mode heuristics', () => {
     expect(document.getElementById('side')!.hasAttribute('data-adaptlens-hide')).toBe(true);
   });
 });
+
+describe('focus mode gives the article the space the sidebars left', () => {
+  it('widens and centres the article column on the cluttered sample, and undo removes it', () => {
+    loadSample('cluttered.html');
+    toggleIntervention('focus-mode', true);
+    const main = document.querySelector('main')!;
+    expect(main.hasAttribute('data-adaptlens-widen')).toBe(true);
+    expect(document.querySelectorAll('[data-adaptlens-widen]')).toHaveLength(1);
+    toggleIntervention('focus-mode', false);
+    expect(document.querySelectorAll('[data-adaptlens-widen]')).toHaveLength(0);
+  });
+
+  it('leaves pages alone when nothing beside the article was hidden', () => {
+    loadSample('dense-article.html');
+    toggleIntervention('focus-mode', true);
+    expect(document.querySelectorAll('[data-adaptlens-widen]')).toHaveLength(0);
+  });
+});

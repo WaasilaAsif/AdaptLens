@@ -1,15 +1,16 @@
 # M8.5 — read aloud
 
-Placeholder. Built after M8, once the baseline is accepted. See README.md.
+Select text and click **Read aloud** on the selection toolbar, press **Alt+Shift+R**, or click **Read aloud** in reader view.
+The why, the maths and the limits are in `docs/decisions.md` (M8.5).
 
-Plan in brief:
-- When the reader selects text, a small "Read aloud" button appears beside it (shadow root,
-  keyboard-operable, Escape closes it). It shares the selection toolbar with M8's highlight
-  and note tools.
-- Speech uses the browser's Web Speech API (`speechSynthesis`) with **on-device voices only**
-  (`voice.localService === true`). Some Chrome voices are online and would send the text to a
-  server, which breaks the no-network rule. No new permission is needed.
-- Controls: play/pause, stop, speed and voice; the choices are remembered like other options.
-- Each sentence is highlighted while it is read, without changing the page's text.
-- Works inside reader view too. AdaptLens may later learn to suggest it (selecting lots of
-  text is already a sensing signal), but only after it has been used by hand.
+| File | Does |
+|---|---|
+| `index.ts` | Lifecycle (`startReadAloud` / `stopReadAloud`), shortcut, selection (also inside reader view), glue. |
+| `sentences.ts` | Selection → flat text → sentences → DOM Ranges over the original text nodes. |
+| `voices.ts` | On-device voices only (`localService === true`); picks one for the page language. |
+| `player.ts` | One utterance per sentence; pause / speed / voice / skip; ignores events from cancelled utterances. |
+| `highlight.ts` | Current sentence via the CSS Custom Highlight API (page or reader-view shadow root). |
+| `controls.ts` | Bottom-right controls card and the "no on-device voice" card. |
+| `settings.ts` | Remembered speed and voice, sanitised. |
+
+The selection toolbar's button is wired in `features/annotations/index.ts` (`onReadAloud`).

@@ -152,6 +152,7 @@ test('automatic level: once AdaptLens is confident, it applies by itself and exp
       'reading-profile': counts(0, 30),
       'focus-mode': counts(0, 30),
       'low-vision': counts(0, 30),
+      migraine: counts(0, 30),
       'reader-view': counts(0, 30),
     };
     const noArms = { ...arms, 'reading-ruler': counts(0, 30) };

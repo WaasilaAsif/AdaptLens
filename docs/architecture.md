@@ -3,7 +3,7 @@
 AdaptLens is a Chrome Manifest V3 extension. Everything runs in the browser
 on the user's device: there is no server, no account and no network request
 from the extension. This document describes the system as it stands at the
-end of the baseline (M1–M7).
+end of the baseline (M1–M7), plus migraine-friendly mode and M8 annotations.
 
 ---
 
@@ -31,7 +31,7 @@ end of the baseline (M1–M7).
                     │        │                                                                   │
                     │        ▼                                                                   │
                     │ ACT + EXPLAIN    interventions/registry.ts → profiles | focus-mode |        │
-                    │                    reading-ruler | low-vision | reader-view                 │
+                    │                    reading-ruler | low-vision | migraine | reader-view      │
                     │                  ui/suggestion-chip.ts, ui/toast.ts (+ explain.ts "why")    │
                     │        │                                                                   │
                     │        ▼                                                                   │
@@ -70,6 +70,7 @@ reaches every open tab at once.
 | `PING_CONTENT` | popup → content | "Is AdaptLens running on this tab?" |
 | `GET_INTERVENTIONS` | popup → content | Active adaptations, options, tab-only ones, hostname, paused, last change |
 | `TOGGLE_INTERVENTION` {id, on, options?} | popup → content | Reader view, and adaptations AdaptLens applied on this tab only |
+| `START_FLAGGING` | popup → content | Starts "Flag a problem" on the page (M8) |
 
 Every receiver checks the shape (`isMessage`, `isTabMessage`) and every
 option is clamped or checked against its allowed values before use, because
@@ -84,6 +85,7 @@ messages are untrusted input.
 | `userModel` | traits, kept/undone counts per context, blocks, remembered options | onboarding/dashboard (traits), content engine (learning), popup (options) |
 | `activity` | last 200 things AdaptLens did, hostname only | content engine |
 | `labels` | labelling-mode answers (features only, no text) | content label prompt |
+| `annotations` | highlights + notes (page address, words, context) and flagged problems (M8) | content (features/annotations), dashboard (delete) |
 
 Everything read back is sanitised (`sanitiseSettings`, `migrateUserModel`,
 `sanitiseAdaptations`, activity filter), so a corrupted or hand-edited value
@@ -163,6 +165,7 @@ starts.
 | `interventions/focus-mode.ts` | Hides clutter, unsticks headers, timed sessions |
 | `interventions/reading-ruler.ts` | Dimming band following mouse, focus or caret |
 | `interventions/low-vision.ts` | High-contrast palettes, focus outlines, magnification |
+| `interventions/migraine.ts` | Calm colours, warm tint, dimmed images, no motion |
 | `interventions/reader-view.ts` | Readability-based reader dialog |
 | `interventions/observer.ts` | MutationObserver: re-applies after SPA re-renders |
 | `interventions/dom.ts` | Style elements, root flags, shadow hosts |
@@ -226,7 +229,9 @@ starts.
 | `tests/unit/` | Vitest (jsdom) |
 | `tests/e2e/` | Playwright with the real extension, sample pages only |
 | `tests/sites/` | Real-site breakage check (`npm run check:sites`), writes `docs/breakage-report.md` |
-| `src/features/*/README.md` | Placeholders for M8–M13 |
+| `src/features/annotations/` | M8: anchoring, highlights (CSS Custom Highlight API), selection toolbar, note card, flag picker |
+| `src/features/read-aloud/` | M8.5: sentences + Ranges, on-device voices, player, sentence highlight, controls card (see its README) |
+| `src/features/*/README.md` | Placeholders for M9–M13 |
 
 ---
 
@@ -244,6 +249,19 @@ starts.
 ---
 
 ## 7. Milestone diagrams (kept for reference)
+
+### Annotations (M8)
+
+```
+mouseup / Shift+arrows ─▶ toolbar.ts (Highlight | Add note)      Alt+Shift+H ─┐
+                               │                                              ▼
+                               └──▶ features/annotations/index.ts ── anchor.ts (quote + 32 chars context)
+                                         │  ▲                         │
+                     storage.annotations ┘  └ onAnnotationsChanged    ▼
+                                         │                  highlights.ts → CSS.highlights (no DOM change)
+popup "Flag a problem" ─START_FLAGGING─▶ flagger.ts (pick → issue + comment) ─▶ storage.annotations.flags
+dashboard: Highlights and notes (per page) · Flagged problems (per site) ─ delete ─▶ storage ─▶ every tab
+```
 
 ### Interventions (M2)
 

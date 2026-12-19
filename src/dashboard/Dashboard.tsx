@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { buildLabelExport, exportFileName, summariseLabels } from '../shared/labels';
-import { INTERVENTION_LABELS, PROFILE_PRESETS, type ProfilePresetName } from '../shared/defaults';
+import { FLAG_ISSUE_TEXT, INTERVENTION_LABELS, PROFILE_PRESETS, type ProfilePresetName } from '../shared/defaults';
+import { getAnnotations, onAnnotationsChanged, updateAnnotations } from '../shared/storage';
+import type { Annotations, PageHighlight } from '../shared/types';
 import {
   clearAll,
   clearLabels,
@@ -54,8 +56,19 @@ export function Dashboard() {
   }, []);
 
   return (
+    <div className="dashboard-layout">
+    <nav className="toc" aria-label="Dashboard sections">
+      <p className="brand">AdaptLens</p>
+      <ul>
+        {DASHBOARD_SECTIONS.map(([id, text]) => (
+          <li key={id}>
+            <a href={`#${id}`}>{text}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
     <main className="dashboard">
-      <h1>AdaptLens dashboard</h1>
+      <h1>Your dashboard</h1>
       <p className="muted">
         Everything AdaptLens knows about you is shown here, and stays on this device. You can change it, reset what
         it learned, export it or delete it.
@@ -79,11 +92,29 @@ export function Dashboard() {
       {model && <Remembered model={model} />}
       {settings && <PausedSites sites={settings.pausedSites} />}
       <ActivityLog />
+      <Highlights />
+      <Flags />
       <LabelledData />
       <YourData />
     </main>
+    </div>
   );
 }
+
+/** In-page links, in the order the sections appear (heading ids). */
+const DASHBOARD_SECTIONS: [string, string][] = [
+  ['needs-heading', 'Reading needs'],
+  ['level-heading', 'How much it may do'],
+  ['learned-heading', 'What it learned'],
+  ['blocked-heading', 'Never offered'],
+  ['remembered-heading', 'Remembered choices'],
+  ['paused-heading', 'Paused sites'],
+  ['activity-heading', 'What it did and why'],
+  ['highlights-heading', 'Highlights and notes'],
+  ['flags-heading', 'Flagged problems'],
+  ['labels-heading', 'Labelled data'],
+  ['data-heading', 'Your data'],
+];
 
 const CONTEXT_NAMES: Record<ActingBucket, string> = {
   maybe: 'when reading seemed a bit hard',
@@ -187,6 +218,10 @@ function describeOptions(id: InterventionId, options: unknown): string {
     );
     return preset ? `"${preset.replace(/-/g, ' ')}" preset` : `custom: font ${profile.font}, line height ${profile.lineHeight}`;
   }
+  if (id === 'migraine') {
+    const migraine = options as InterventionOptions['migraine'];
+    return `${migraine.tone === 'dim' ? 'dim' : 'soft light'}, ${migraine.warmthPercent} % warm tint${migraine.dimImages ? ', dimmed images' : ''}`;
+  }
   if (id === 'focus-mode') {
     const focus = options as InterventionOptions['focus-mode'];
     return focus.hideStickyHeaders ? 'hide sticky headers' : 'sticky headers scroll away';
@@ -281,9 +316,15 @@ function ActivityLog() {
       <ol className="plain activity">
         {shown.map((event, index) => (
           <li key={`${event.at}-${index}`} data-testid="activity-item">
-            <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time> · {event.site}:{' '}
-            {ACTIVITY_TEXT[event.kind]} {ADAPTATION_NAMES[event.id]}
-            {event.reason && <span className="muted"> because {event.reason}</span>}
+            <span className="when">
+              <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time> <span className="site">{event.site}</span>
+              {/* Read as "site: what happened" by screen readers; the layout shows two columns. */}
+              <span className="sr-only">: </span>
+            </span>
+            <span className="what" data-kind={event.kind}>
+              {ACTIVITY_TEXT[event.kind]} {ADAPTATION_NAMES[event.id]}
+              {event.reason && <span className="muted"> because {event.reason}</span>}
+            </span>
           </li>
         ))}
       </ol>
@@ -292,6 +333,112 @@ function ActivityLog() {
           Show all {newestFirst.length}
         </button>
       )}
+    </section>
+  );
+}
+
+function useAnnotations(): Annotations | null {
+  const [annotations, setAnnotations] = useState<Annotations | null>(null);
+  useEffect(() => {
+    void getAnnotations().then(setAnnotations);
+    return onAnnotationsChanged(setAnnotations);
+  }, []);
+  return annotations;
+}
+
+/** Groups items by a key, keeping first-seen order. */
+function groupBy<T>(items: readonly T[], key: (item: T) => string): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return [...groups];
+}
+
+/** Highlights and notes (M8), grouped by page, newest page first. */
+function Highlights() {
+  const annotations = useAnnotations();
+  const pages = groupBy([...(annotations?.highlights ?? [])].reverse(), (item) => item.page);
+  const remove = (id: string) =>
+    void updateAnnotations((current) => ({ ...current, highlights: current.highlights.filter((item) => item.id !== id) }));
+  return (
+    <section aria-labelledby="highlights-heading" data-testid="highlights">
+      <h2 id="highlights-heading">Highlights and notes</h2>
+      <p className="muted">
+        What you highlighted, with your notes. To show them again on a page, AdaptLens keeps the page address and the
+        highlighted words, on this device only. Open a page to see its highlights there.
+      </p>
+      {annotations !== null && pages.length === 0 && <p data-testid="highlights-empty">No highlights yet. Select text on any page to start.</p>}
+      {pages.map(([page, items]) => (
+        <div key={page} className="page-group" data-testid="highlight-page">
+          <h3>
+            <a href={page} target="_blank" rel="noreferrer">
+              {items[0]!.title || page}
+            </a>
+          </h3>
+          <ul className="plain">
+            {items.map((item: PageHighlight) => (
+              <li key={item.id} data-testid="highlight-item">
+                <span className="highlight-text">
+                  <mark data-colour={item.colour}>{item.quote}</mark>
+                  {item.note && <span className="note">{item.note}</span>}
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Delete highlight "${item.quote.slice(0, 40)}"`}
+                  onClick={() => remove(item.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Problems the reader flagged (M8), grouped by site. The audit dashboard (M9) builds on these. */
+function Flags() {
+  const annotations = useAnnotations();
+  const sites = groupBy([...(annotations?.flags ?? [])].reverse(), (item) => item.site);
+  const remove = (id: string) =>
+    void updateAnnotations((current) => ({ ...current, flags: current.flags.filter((item) => item.id !== id) }));
+  return (
+    <section aria-labelledby="flags-heading" data-testid="flags">
+      <h2 id="flags-heading">Flagged problems</h2>
+      <p className="muted">
+        Parts of pages you marked as hard to use. Start from the toolbar button: "Flag a problem on this page".
+      </p>
+      {annotations !== null && sites.length === 0 && <p data-testid="flags-empty">Nothing flagged yet.</p>}
+      {sites.map(([site, items]) => (
+        <div key={site} className="page-group" data-testid="flag-site">
+          <h3>
+            {site} <span className="muted">({items.length})</span>
+          </h3>
+          <ul className="plain">
+            {items.map((item) => (
+              <li key={item.id} data-testid="flag-item">
+                <span className="highlight-text">
+                  <strong>{FLAG_ISSUE_TEXT[item.issue]}</strong>
+                  <span className="muted">
+                    {item.element} on <a href={item.page} target="_blank" rel="noreferrer">{item.title || item.page}</a>
+                  </span>
+                  {item.comment && <span className="note">{item.comment}</span>}
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Delete flag "${FLAG_ISSUE_TEXT[item.issue]}" on ${site}`}
+                  onClick={() => remove(item.id)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

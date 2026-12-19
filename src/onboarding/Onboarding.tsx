@@ -49,6 +49,12 @@ export function Onboarding() {
 
   return (
     <main className="onboarding">
+      <p className="brand">AdaptLens</p>
+      <ol className="steps" aria-hidden="true">
+        {STEPS.map((name, position) => (
+          <li key={name} data-state={position < index ? 'done' : position === index ? 'current' : 'next'} />
+        ))}
+      </ol>
       <p className="muted step-count">
         Step {index + 1} of {STEPS.length}
       </p>
@@ -60,7 +66,7 @@ export function Onboarding() {
         <>
           <p>
             AdaptLens notices when a page is hard to read for you and adapts it: easier-to-read text, focus mode, a
-            reading ruler, high contrast or a reader view. It always tells you what it changed and why, and lets you
+            reading ruler, high contrast, calmer migraine-friendly colours or a reader view. It always tells you what it changed and why, and lets you
             undo it.
           </p>
           <h2>What it can access, and why</h2>
@@ -132,7 +138,7 @@ export function Onboarding() {
               yours, purple when AdaptLens made one, "II" when paused.
             </li>
             <li>
-              <strong>On a page</strong>: suggestions and explanations appear in a small card at the bottom.{' '}
+              <strong>On a page</strong>: suggestions and explanations appear in a small card in the bottom-right corner.{' '}
               <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> jumps to it; <kbd>Esc</kbd> closes it.
             </li>
             <li>

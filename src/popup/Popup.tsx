@@ -29,6 +29,7 @@ import {
   type InterventionOptions,
   type InterventionState,
   type LowVisionTheme,
+  type MigraineTone,
   type Settings,
 } from '../shared/types';
 
@@ -219,7 +220,9 @@ export function Popup() {
   if (settings !== null && !settings.consented) {
     return (
       <main className="popup">
-        <h1>AdaptLens</h1>
+        <header className="masthead">
+          <h1 className="brand">AdaptLens</h1>
+        </header>
         <p role="status" data-testid="popup-status">
           Not set up yet.
         </p>
@@ -238,13 +241,20 @@ export function Popup() {
 
   return (
     <main className="popup">
-      <h1>AdaptLens{IS_DEV_BUILD && <span className="muted"> (dev build)</span>}</h1>
-      <p role="status" aria-live="polite" data-testid="popup-status">
-        {settings === null ? 'Loading…' : 'Active on this browser.'}
-      </p>
-      <p className="muted" data-testid="page-status">
-        This page: {pageStatus === 'checking' ? 'checking…' : pageStatus === 'running' ? 'running' : 'not adapted'}
-      </p>
+      <header className="masthead">
+        <h1 className="brand">
+          AdaptLens{IS_DEV_BUILD && <span className="tag"> (dev build)</span>}
+        </h1>
+        {pageState !== null && <p className="site">{pageState.hostname}</p>}
+        <p className="status">
+          <span role="status" aria-live="polite" data-testid="popup-status">
+            {settings === null ? 'Loading…' : 'Active on this browser.'}
+          </span>{' '}
+          <span data-testid="page-status" data-state={pageStatus}>
+            This page: {pageStatus === 'checking' ? 'checking…' : pageStatus === 'running' ? 'running' : 'not adapted'}
+          </span>
+        </p>
+      </header>
       {pageStatus !== 'checking' && pageStatus !== 'running' && (
         <div role="alert" className="notice" data-testid="page-problem">
           <p>{PAGE_MESSAGES[pageStatus]}</p>
@@ -279,17 +289,22 @@ export function Popup() {
         </div>
       )}
 
-      <p className="muted hint">Adaptations stay on in all tabs until you switch them off. Reader view is for this page only.</p>
       <ul className="interventions" aria-label="Adaptations">
         {INTERVENTION_IDS.map((id) => (
-          <li key={id}>
+          <li key={id} data-on={isOn(id)}>
             <div className="row">
-              <span id={`label-${id}`}>{INTERVENTION_LABELS[id]}</span>
+              <span className="name">
+                <span id={`label-${id}`}>{INTERVENTION_LABELS[id]}</span>
+                <span className="what" id={`what-${id}`}>
+                  {ADAPTATION_SUMMARIES[id]}
+                </span>
+              </span>
               <button
                 type="button"
                 className={isOn(id) ? 'toggle on' : 'toggle'}
                 aria-pressed={isOn(id)}
                 aria-labelledby={`label-${id}`}
+                aria-describedby={`what-${id}`}
                 data-testid={`toggle-${id}`}
                 disabled={!canToggle(id)}
                 onClick={() => toggle(id)}
@@ -310,10 +325,13 @@ export function Popup() {
                 </button>
               </p>
             )}
-            <OptionControls id={id} options={options} onChange={changeOptions} />
+            {/* Settings show under an adaptation once it is on, so the list stays short. */}
+            {isOn(id) && <OptionControls id={id} options={options} onChange={changeOptions} />}
           </li>
         ))}
       </ul>
+
+      <p className="muted hint">Adaptations stay on in all tabs until you switch them off. Reader view is for this page only.</p>
 
       {settings !== null && pageState !== null && (
         <div className="pause-row">
@@ -326,6 +344,9 @@ export function Popup() {
             </p>
           )}
         </div>
+      )}
+      {settings !== null && pageState !== null && !pageState.paused && tabId !== null && (
+        <Annotate settings={settings} counts={pageState.annotations} tabId={tabId} />
       )}
       {settings !== null && <AutomationControl level={settings.automationLevel} />}
       {settings !== null && <ResearchTools settings={settings} />}
@@ -405,6 +426,61 @@ function ResearchTools({ settings: saved }: { settings: Settings }) {
     </details>
   );
 }
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Highlights, notes and "Flag a problem" (M8). */
+function Annotate({ settings, counts, tabId }: { settings: Settings; counts?: { highlights: number; flags: number }; tabId: number }) {
+  const [toolbar, setToolbar] = useState(settings.selectionToolbar);
+  useEffect(() => setToolbar(settings.selectionToolbar), [settings.selectionToolbar]);
+  const total = (counts?.highlights ?? 0) + (counts?.flags ?? 0);
+  return (
+    <section className="annotate" aria-labelledby="annotate-heading" data-testid="annotations">
+      <h2 id="annotate-heading">Notes and problems</h2>
+      <p className="muted hint">
+        Select text on the page to highlight it or add a note (keyboard: select, then <kbd>Alt</kbd>+<kbd>Shift</kbd>+
+        <kbd>H</kbd>). Click a highlight to edit its note.
+      </p>
+      <p className="hint" data-testid="annotation-counts">
+        {total === 0
+          ? 'Nothing on this page yet.'
+          : `On this page: ${plural(counts!.highlights, 'highlight')}, ${plural(counts!.flags, 'flagged problem')}.`}
+      </p>
+      <label className="check hint">
+        <input
+          type="checkbox"
+          data-testid="selection-toolbar-toggle"
+          checked={toolbar}
+          onChange={(event) => {
+            setToolbar(event.target.checked);
+            void updateSettings({ selectionToolbar: event.target.checked });
+          }}
+        />
+        Show the Highlight button when I select text
+      </label>
+      <button
+        type="button"
+        className="secondary"
+        data-testid="flag-problem"
+        onClick={() => {
+          void sendToTab(tabId, { type: 'START_FLAGGING' }).finally(() => window.close());
+        }}
+      >
+        Flag a problem on this page
+      </button>
+    </section>
+  );
+}
+
+/** One line under each adaptation's name: what it does, in the reader's words. */
+const ADAPTATION_SUMMARIES: Record<InterventionId, string> = {
+  'reading-profile': 'Clearer font, more spacing, shorter lines',
+  'focus-mode': 'Hides ads, sidebars and pop-ups',
+  'reading-ruler': 'A band that keeps your place',
+  'low-vision': 'High contrast and magnification',
+  migraine: 'Dim colours, no motion, warm tint',
+  'reader-view': 'Just the article, on this page',
+};
 
 interface OptionControlsProps {
   id: InterventionId;
@@ -528,6 +604,44 @@ function OptionControls({ id, options, onChange }: OptionControlsProps) {
                 </option>
               ))}
             </select>
+          </label>
+        </div>
+      );
+    }
+    case 'migraine': {
+      const migraine = options.migraine;
+      return (
+        <div className="options">
+          <label>
+            Colours{' '}
+            <select
+              value={migraine.tone}
+              onChange={(event) => onChange('migraine', { tone: event.target.value as MigraineTone })}
+            >
+              <option value="dim">Dim (light grey on dark)</option>
+              <option value="soft">Soft light (low glare)</option>
+            </select>
+          </label>
+          <label>
+            Warm tint{' '}
+            <select
+              value={String(migraine.warmthPercent)}
+              onChange={(event) => onChange('migraine', { warmthPercent: Number(event.target.value) })}
+            >
+              {[0, 10, 15, 25, 40].map((value) => (
+                <option key={value} value={String(value)}>
+                  {value === 0 ? 'None' : `${value}%`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={migraine.dimImages}
+              onChange={(event) => onChange('migraine', { dimImages: event.target.checked })}
+            />{' '}
+            Dim images and video
           </label>
         </div>
       );

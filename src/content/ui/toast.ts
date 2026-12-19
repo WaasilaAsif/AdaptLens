@@ -19,10 +19,9 @@ export interface ToastHandlers {
   onBlock: () => void;
 }
 
-const CSS = `.card { left: 50%; bottom: 16px; transform: translateX(-50%); }
-  @media (prefers-reduced-motion: no-preference) {
-    .card { animation: none; }
-  }`;
+// Same corner as the suggestion it usually follows; it does not slide in, since it
+// replaces the suggestion card in place.
+const CSS = `@media (prefers-reduced-motion: no-preference) { .card { animation: none; } }`;
 
 let removeShortcut: (() => void) | null = null;
 

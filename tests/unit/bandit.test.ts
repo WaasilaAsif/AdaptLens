@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseArm, eligibleArms, sampleBeta, sampleGamma, seededRandom } from '../../src/intelligence/bandit';
 import { blockAdaptation, recordOutcome } from '../../src/intelligence/user-model';
-import type { InterventionId, StoredUserModel } from '../../src/shared/types';
+import { INTERVENTION_IDS, type InterventionId, type StoredUserModel } from '../../src/shared/types';
 
 const EMPTY: StoredUserModel = { version: 2, traits: [], preferences: {}, blocked: {}, options: {} };
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
@@ -56,7 +56,7 @@ describe('Thompson sampling bandit', () => {
   });
 
   it('returns nothing when every arm is excluded', () => {
-    const all: InterventionId[] = ['reading-profile', 'focus-mode', 'reading-ruler', 'low-vision', 'reader-view'];
+    const all: InterventionId[] = [...INTERVENTION_IDS];
     expect(chooseArm(EMPTY, { ...context, active: all })).toBeNull();
   });
 
