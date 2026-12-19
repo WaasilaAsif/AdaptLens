@@ -26,6 +26,7 @@ import {
 } from '../shared/storage';
 import { rememberOptions } from '../intelligence/user-model';
 import { AutomationControl } from './AutomationControl';
+import { StudyControl } from './StudyControl';
 import {
   INTERVENTION_IDS,
   isPerTab,
@@ -401,6 +402,9 @@ export function Popup() {
             </p>
           )}
         </div>
+      )}
+      {settings !== null && pageState !== null && !pageState.paused && tabId !== null && flags.study && flags['focus-mode'] && (
+        <StudyControl tabId={tabId} />
       )}
       {settings !== null && pageState !== null && !pageState.paused && tabId !== null && (
         <Annotate settings={settings} counts={pageState.annotations} tabId={tabId} flags={flags} />

@@ -37,7 +37,7 @@ In the **With** window:
 8. Before each scene, press **Alt+Shift+Z** on the page (or popup → **Restore
    this page**) so it starts clean.
 
-Check the projector: the purple/blue badge and the toast must be readable
+Check the projector: the teal/blue badge and the toast must be readable
 from the back of the room. If not, zoom both windows to 125 %.
 
 ---
@@ -55,7 +55,7 @@ right window click once in the text, then wait.
 | Without | With AdaptLens |
 |---|---|
 | A wall of text: lines run the full width of the window, long sentences, no help. Nothing happens however long you struggle. | Within ~10–20 s a small card appears at the bottom: "Try …? It gives … · Why: This page looks hard to read", with **Turn on / Not now / Don't suggest this**. The feature panel shows *Page difficulty* over 60 % and the *Decision* row explains the choice. |
-| — | Click **Turn on**: the page changes (for example easier-to-read text: a clearer font, more spacing, shorter lines). A toast says what changed and offers **Undo**. The toolbar badge turns **purple** with "1". |
+| — | Click **Turn on**: the page changes (for example easier-to-read text: a clearer font, more spacing, shorter lines). A toast says what changed and offers **Undo**. The toolbar badge turns **teal** with "1". |
 
 **Say:** "AdaptLens measured the page as it loaded: line length, readability,
 clutter. It decided this page looks hard and *offered* help. It didn't take
@@ -69,7 +69,7 @@ http://localhost:5500/long-article.html in both.
 
 | Without | With AdaptLens |
 |---|---|
-| The reader only finds out a paragraph is hard once they are stuck in it. | Three thin, pale violet marks at the right edge (they widen when you point at them). Hover one: a small card says "Hard part 2 of 3" and "Long sentences and long words". Click it: the page jumps there and the paragraph is tinted for a moment. |
+| The reader only finds out a paragraph is hard once they are stuck in it. | Three thin, pale teal marks at the right edge (they widen when you point at them). Hover one: a small card says "Hard part 2 of 3" and "Long sentences and long words". Click it: the page jumps there and the paragraph is tinted for a moment. |
 | — | On the long guide, the marks sit only beside the dense, technical paragraphs; the plain sections have none. Stay on one part for about 10 s: its mark turns grey (read). |
 | — | Keyboard: Tab from the top of the page lands on the first mark; Enter jumps there. |
 
@@ -136,6 +136,25 @@ instead of guessing."
 (the shortcut needs the page focused), or check `chrome://extensions/shortcuts`.
 A wrong guess → Undo on the toast, and say that this is what the bandit
 learns from. Anything odd → **Alt+Shift+Z**.
+
+### Scene 1e — Study sessions: a to-do list, a timer, and a nudge back
+
+| Without | With AdaptLens |
+|---|---|
+| A timer app, a list on paper and willpower; nothing notices when attention goes. | Alt+Shift+K → `start studying` → type `Read about soil, 15 min`, Enter → **Start**: focus mode on, the countdown shows the task. |
+| Coming back from another tab, the reader has lost their place. | Switch tabs for 20 s, come back: "Lost the thread? You were on 'Read about soil'." **Back to it** scrolls to the paragraph. |
+| Finishing a task means deciding what next. | **Done** on the countdown: "Next: Make notes on section 2?" → **Start next**. |
+
+**Say:** "The coach uses signals AdaptLens already measures: coming back after
+being away, tab switches, idle time, no progress down the page. The nudge goes
+through the same controller as a suggestion, and 'Not now' counts as undo, so a
+person who doesn't want nudges gets fewer."
+
+**Timing:** 60–90 s (the 20 s away can be spent on the comparison slide).
+
+**If this fails:** no nudge after coming back → wait 5 s (it needs a tick or
+two), then say what it would show and click **Done**. Nothing opens → click into
+the page first. Anything odd → **Alt+Shift+Z**.
 
 ### Scene 2 — Undo is learned
 
@@ -255,6 +274,8 @@ server and no analytics."
 | Ask for help in your own words | No | No | No | **Yes**: "this is too cluttered" → the right adaptation, learned per person; asks "Did you mean…?" when unsure |
 | User controls how much it does by itself | — | — | — | **Yes**: three levels, pause per site |
 | Undo is exact | — | — | Varies | **Yes**, checked automatically on every build |
+| A study to-do list with a timer per task, and a nudge when attention drifts | No | No | No | **Yes**: names the task, takes you back to where you were; learns if you don't want it |
+| Its own look | — | — | Fixed | **Comfort is personal: pick your theme** (three themes, light, dark or match system) |
 | Data leaves the device | — | — | Varies | **Never** (no network requests) |
 
 Use the wording above carefully: we have not measured reading speed or
@@ -277,7 +298,7 @@ AdaptLens; reading time, comprehension, NASA-TLX, SUS). Present the table as
 | 5:00–6:10 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
 | 6:10–6:40 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
 | 6:40–7:20 | Scene 9 | Pause (grey II), Network tab empty, export file. |
-| 7:20–7:50 | Close | Comparison table; what's next (spoken requests, study mode). |
+| 7:20–7:50 | Close | Comparison table; what's next (spoken requests, session summaries). |
 
 Rehearse scene 7 twice beforehand: it depends on scrolling back clearly
 (End/Home in a narrow window works reliably).
@@ -301,7 +322,7 @@ Take each pair at the same window size and scroll position. Save them in
 | `01b-dense-hardparts.png`, `01b-dense-hardparts-hover.png`, `01b-long-hardparts.png` | Dense article; long guide | Rail with 3 marks; hover card on mark 2; long guide with one mark turned grey (read) |
 | `01c-explain-definition.png`, `01c-explain-answer.png`, `01c-explain-followup.png` | Dense article | Card with the definition of "sedimentation"; after Explain more; after one follow-up |
 | `08-popup.png`, `08-popup-lastchange.png` | Popup | Normal (now with **Restore this page** above Pause); then with "Last change by AdaptLens" |
-| `09-badges.png` | Toolbar | Blue "1", purple "1", grey "II" (three crops) |
+| `09-badges.png` | Toolbar | Blue "1", teal "1", grey "II" (three crops) |
 | `10-dashboard-learned.png`, `10-dashboard-activity.png` | Dashboard | Learned table; activity log |
 | `11-onboarding-permissions.png` | Onboarding step 1 | Permission explanations |
 

@@ -92,6 +92,8 @@ export type TabMessage =
   | { type: 'EXPLAIN_SELECTION' }
   /** The "Open the command box" keyboard command (feature C). */
   | { type: 'OPEN_COMMAND_BOX' }
+  /** Start studying: open the study session's to-do list on this tab (feature E, popup). */
+  | { type: 'OPEN_STUDY' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -109,6 +111,7 @@ export type TabResponseFor = {
   RESTORE_PAGE: InterventionState & { ok: boolean };
   EXPLAIN_SELECTION: { ok: boolean };
   OPEN_COMMAND_BOX: { ok: boolean };
+  OPEN_STUDY: { ok: boolean; reason?: string };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -127,6 +130,8 @@ export function isTabMessage(value: unknown): value is TabMessage {
     case 'RESTORE_PAGE':
     case 'EXPLAIN_SELECTION':
     case 'OPEN_COMMAND_BOX':
+      return true;
+    case 'OPEN_STUDY':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (

@@ -22,10 +22,10 @@ write a short note under the table, e.g. `5.3 F: badge stayed blue`.
 | Word | Means |
 |---|---|
 | **browser tab** / "tab 1", "tab 2" | A Chrome tab (the pages along the top of the window). |
-| **Tab key**, **Shift+Tab** | The **Tab** key on the keyboard (above Caps Lock) moves the keyboard focus to the next button or link; **Shift+Tab** goes back. The focused item gets a thick violet or coloured outline (the "focus ring"). These steps check that people who can't use a mouse can still use AdaptLens. |
+| **Tab key**, **Shift+Tab** | The **Tab** key on the keyboard (above Caps Lock) moves the keyboard focus to the next button or link; **Shift+Tab** goes back. The focused item gets a thick teal or coloured outline (the "focus ring"). These steps check that people who can't use a mouse can still use AdaptLens. |
 | **Esc** | The Escape key, top-left of the keyboard. Closes AdaptLens cards and dialogs. |
 | **Screen reader** / "announced" | Narrator, built into Windows: **Ctrl+Win+Enter** turns it on and off. "Announced" means Narrator **speaks it out loud** (nothing appears in a terminal or console). Turn your sound on. If you can't use sound, skip these rows and write "no sound". |
-| **Rail** | The slim strip at the right edge of the page, just left of the scroll bar, where the hard-parts map draws its violet marks (feature A). |
+| **Rail** | The slim strip at the right edge of the page, just left of the scroll bar, where the hard-parts map draws its marks (teal in the default theme) (feature A). |
 | **Hover** | Rest the mouse pointer on something without clicking. |
 | **Explain card** | The small box that opens right under (or above) the text you selected when you press **Explain** or **Alt+Shift+E** (feature B). |
 | **Gemini Nano** | The AI model built into Chrome. It runs on your laptop; AdaptLens's "Explain more" uses it. |
@@ -125,7 +125,7 @@ Useful tools:
 
 | # | Do this | Expected | W | F |
 |---|---|---|---|---|
-| 2.1 | On the dense article, open the popup. | Violet ring + "AdaptLens (dev build)", the site name (localhost) in large text, "Active on this browser. ● This page: running", six rows (name, one-line description, Off switch; settings appear under a row once it is On), "Pause on localhost", the three automation choices, "Research tools", "Open dashboard". | [x] | [ ] |
+| 2.1 | On the dense article, open the popup. | Teal ring + "AdaptLens (dev build)", the site name (localhost) in large text, "Active on this browser. ● This page: running", six rows (name, one-line description, Off switch; settings appear under a row once it is On), "Pause on localhost", the three automation choices, "Research tools", "Open dashboard". | [x] | [ ] |
 | 2.2 | Hover the toolbar icon. | Tooltip "AdaptLens: nothing changed on this page". No badge number. | [x] | [ ] |
 | 2.3 | Open `chrome://extensions` in a tab and open the popup there. | "This page: not adapted" and a note that browser pages can't be changed. No Reload button. Reader view's button is disabled. | [x] | [ ] |
 | 2.4 | Open the dense article in a tab. On `chrome://extensions` click AdaptLens's **reload** icon. Go back to the article tab and open the popup. | "AdaptLens isn't running on this page — reload the tab" with a **Reload tab** button. | [x] | [ ] |
@@ -161,9 +161,9 @@ except reader view applies to **every tab** once switched on.
 | 3.10 | Focus mode **On**. | Both sidebars, all yellow "Sample advert" boxes and the "Wait!" promo disappear. The article stays and **spreads into the freed space, centred** (no big empty area on the right). | [x] | [ ] |
 | 3.11 | Scroll down. | The dark header scrolls away (it no longer sticks). | [x] | [ ] |
 | 3.12 | Tick **Hide sticky headers completely**, then untick. | Header disappears; comes back (unstuck) when unticked. | [x] | [ ] |
-| 3.13 | Timed session → **15 minutes** (the setting appears under Focus mode once it is On). | **Bottom-right** card: a violet ring that empties as time passes, "Focus session", "Focus: 14:59 left" counting down, and a **Stop focus session** button. | [x] | [ ] |
+| 3.13 | Timed session → **15 minutes** (the setting appears under Focus mode once it is On). | **Bottom-right** card: a teal ring that empties as time passes, "Focus session", "Focus: 14:59 left" counting down, and a **Stop focus session** button. | [x] | [ ] |
 | 3.14 | Look at tab 1 (dense article). | Same countdown, same time left. | [x] | [ ] |
-| 3.15 | Keyboard test: click once on an empty part of the page, then press **Shift+Tab** (1–3 times) until **Stop focus session** has a violet outline. Press **Enter**. (The card is last on the page, so going backwards reaches it fastest.) | Focus mode ends in **both** tabs; popup shows Off. | [x] | [ ] |
+| 3.15 | Keyboard test: click once on an empty part of the page, then press **Shift+Tab** (1–3 times) until **Stop focus session** has a teal outline. Press **Enter**. (The card is last on the page, so going backwards reaches it fastest.) | Focus mode ends in **both** tabs; popup shows Off. | [x] | [ ] |
 | 3.16 | Focus mode **On**, then Timed session → **1 minute (dev build only)**, wait 60 s. | When time is up focus mode ends in every tab by itself; popup Off. | [x] | [ ] |
 | 3.17 | Set Timed session back to **No timer**. Check the page. | Everything hidden is back; console check `null`. | [x] | [ ] |
 
@@ -236,7 +236,7 @@ except reader view applies to **every tab** once switched on.
 | 4.1 | Open the popup on the dense article. Use only Tab, Shift+Tab, Space, Enter and arrow keys. | Every button, menu, radio button and checkbox can be reached and used. Leave everything as it was. | [f] | [ ] |
 | 4.2 | Watch the focus while tabbing. | A visible focus ring at all times. | [x] | [ ] |
 | 4.3 | Screen reader on, Tab through the popup. Turn it off. | On/Off buttons are read with their name and "toggle button, pressed / not pressed"; menus, radio buttons and checkboxes have labels. | [x] | [ ] |
-| 4.4 | Press **Win+I** → Personalisation → Colours → "Choose your mode" → **Dark**. Open the AdaptLens popup and the dashboard. Then set "Choose your mode" back to what you had. | In dark mode the popup and dashboard turn dark (dark blue-grey background, light text, light violet buttons) and everything is easy to read. | [dont understand] | [ ] |
+| 4.4 | Dashboard → **Appearance** → **Match system**. Press **Win+I** → Personalisation → Colours → "Choose your mode" → **Dark**. Open the AdaptLens popup and the dashboard. Then set "Choose your mode" back to what you had, and Appearance back to **Light**. | With Match system and Windows in dark mode, the popup and dashboard turn dark (near-black background, light text, light teal buttons) and everything is easy to read. With **Light** (the default) they stay light whatever Windows says. | [dont understand] | [ ] |
 | 4.5 | Chrome settings → Appearance → Page zoom 150 %. Open the popup. Set zoom back to 100 %. | Still usable, nothing cut off. | [ ] | [ ] |
 
 ---
@@ -339,7 +339,7 @@ within 60 s, read the Decision row: it says why.
 | 8.1 | Close every tab except one. Open the dense article (normal window width), click once in the text and wait. | Within 10–20 s a card at the bottom right: "AdaptLens · Try …? It gives …. · Why: This page looks hard to read" with **Turn on**, **Not now**, **Don't suggest this on sites like this**. The Decision row says "suggest …". Your focus did **not** move (typing or scrolling still goes to the page). | [ ] | [ ] |
 | 8.2 | Press **Alt+Shift+A**. | Focus jumps to the card's first button; Tab moves through the three buttons. | [ ] | [ ] |
 | 8.3 | Click **Turn on**. | The card goes; that adaptation appears on the page; a toast in the same bottom-right corner: "… is on for this tab. You can undo it here or from the AdaptLens toolbar button." with **Undo**, **Don't do this on sites like this**, **OK**. | [ ] | [ ] |
-| 8.4 | Hover the toolbar icon; look at the badge. | Badge **1**, **purple**; tooltip "AdaptLens: 1 adaptation on (1 by AdaptLens on this tab)". | [ ] | [ ] |
+| 8.4 | Hover the toolbar icon; look at the badge. | Badge **1**, **teal**; tooltip "AdaptLens: 1 adaptation on (1 by AdaptLens on this tab)". | [ ] | [ ] |
 | 8.5 | Open the cluttered page in a second tab. | That adaptation is **not** on there (AdaptLens's own changes are for one tab). Close tab 2. | [ ] | [ ] |
 | 8.6 | On tab 1, hover over the toast for 20 s, then move away. | It stays while hovered, hides a few seconds after you leave. | [ ] | [ ] |
 | 8.7 | Open the popup. | That row shows **On** and "Switched on by AdaptLens for this tab only. Keep on in all tabs". At the top: "Last change by AdaptLens: …" with **Undo**. | [ ] | [ ] |
@@ -399,7 +399,7 @@ Later steps paste it again with a different `fav` (change only the third line).
 | 9.1 | Paste the snippet, press Enter. | Prints `'done: reading-ruler'`. | [ ] | [ x] |
 | 9.2 | Popup → **Make changes for me**. | Selected. | [ ] | [ x] |
 | 9.3 | Make the window narrow (half the screen). Open the dense article. Wait 15 s: no card should appear. | Decision "wait: … below suggest bar" (the page's look alone is never enough for an automatic change). | [ ] | [x ] |
-| 9.4 | Act out struggling: **End**, wait 1 s, **Home**, wait 1 s, repeat; move the mouse now and then; select a sentence. Keep going until something happens (usually 20–60 s). | Struggling now reaches **struggling**. The reading ruler switches on **by itself** and a toast says "AdaptLens turned on the reading ruler on this tab because …", naming real signals (e.g. "you scrolled back to re-read several times", "the lines are very long"). Badge purple. | [ ] | [x ] |
+| 9.4 | Act out struggling: **End**, wait 1 s, **Home**, wait 1 s, repeat; move the mouse now and then; select a sentence. Keep going until something happens (usually 20–60 s). | Struggling now reaches **struggling**. The reading ruler switches on **by itself** and a toast says "AdaptLens turned on the reading ruler on this tab because …", naming real signals (e.g. "you scrolled back to re-read several times", "the lines are very long"). Badge teal. | [ ] | [x ] |
 | 9.5 | Click **Undo** in the toast. | The ruler goes; page exact (console check `null`). | [ ] | [ x] |
 | 9.6 | Paste the snippet again with `const fav = 'reader-view';` (reader view becomes the favourite). Reload the dense article and repeat 9.4. | Reader view is **only suggested** (a card), never switched on by itself, because it replaces how the page is shown. Click **Don't suggest this on sites like this** (phase 12 unblocks it). | [ ] | [ x] |
 | 9.7 | Learned choice: on the cluttered page popup → Reading profile **On**, preset **Dyslexia-friendly**, then **Off**. | Dashboard → "Your remembered choices": Reading profile: "dyslexia friendly" preset. | [ ] | [ x] |
@@ -566,10 +566,10 @@ the dense article.
 | 14b.2 | Click **Highlight**. | The words get a yellow background; the selection goes away. | [ ] | [ ] |
 | 14b.3 | Reload the page. | The same words are yellow again. | [ ] | [ ] |
 | 14b.4 | Click on the yellow words. | A card bottom-right: "Add a note", the words in a quote, a note box (already focused), four colour circles, **Save**, **Delete highlight**, **Close**. | [ ] | [ ] |
-| 14b.5 | Type a note, click the green circle, **Save**. | The words turn green with a wavy violet underline (= has a note). | [ ] | [ ] |
+| 14b.5 | Type a note, click the green circle, **Save**. | The words turn green with a wavy teal underline (= has a note). | [ ] | [ ] |
 | 14b.6 | Keyboard: select other words with Shift+arrow keys (or the mouse), then press **Alt+Shift+H**. | They are highlighted without using the toolbar. | [ ] | [ ] |
 | 14b.7 | Open the popup. | "Notes and problems": "On this page: 2 highlights, 0 flagged problems." | [ ] | [ ] |
-| 14b.8 | Popup → **Flag a problem on this page**. Move the mouse over the page. | The popup closes; a card bottom-right "Flag a problem"; a violet outline follows the mouse around page parts. | [ ] | [ ] |
+| 14b.8 | Popup → **Flag a problem on this page**. Move the mouse over the page. | The popup closes; a card bottom-right "Flag a problem"; a teal outline follows the mouse around page parts. | [ ] | [ ] |
 | 14b.9 | Click a paragraph. | The outline stays on it; the card asks "What's the problem here?" with the paragraph's first words and 7 choices. | [ ] | [ ] |
 | 14b.10 | Choose **Text is too small**, type a comment, **Save flag**. | Card closes. | [ ] | [ ] |
 | 14b.11 | Flag again, but this time press **Esc** before choosing. | Picker closes; nothing saved (popup still says 1 flagged problem). | [ ] | [ ] |
@@ -602,7 +602,7 @@ never used.
 | # | Do this | Expected | W | F |
 |---|---|---|---|---|
 | 14c.0 | Open the dense article. Select a sentence with the mouse. | The toolbar shows **Highlight**, **Add note**, **Read aloud**. Click **Read aloud**: the sentence is read, the toolbar goes away and does not come back. Press **Esc**. | [ ] | [ ] |
-| 14c.1 | Select the first two paragraphs with the mouse. Press **Alt+Shift+R**. | Reading starts within a second. A **Read aloud** card appears bottom-right: "Sentence 1 of N", Back / Pause / Next / Stop, Speed, Pitch, Voice, **Try voice**. The sentence being read has a light violet background with a violet underline; the rest of the selection does not. | [ ] | [ ] |
+| 14c.1 | Select the first two paragraphs with the mouse. Press **Alt+Shift+R**. | Reading starts within a second. A **Read aloud** card appears bottom-right: "Sentence 1 of N", Back / Pause / Next / Stop, Speed, Pitch, Voice, **Try voice**. The sentence being read has a light teal background with a teal underline; the rest of the selection does not. | [ ] | [ ] |
 | 14c.2 | Listen to two sentences. | The highlight moves to each sentence as it is read. Long sentences are read in a few parts at commas; no part is cut off mid-word. If the sentence is below the window, the page scrolls to it. | [ ] | [ ] |
 | 14c.3 | Open the **Voice** list. | Only voices installed on this computer, under language headings, e.g. "English (United States)" → "Microsoft Zira". The page's language comes first. **No "Google …" voices.** | [ ] | [ ] |
 | 14c.4 | Choose another voice, then Speed **1.5×**, then Pitch **Lower (−25 %)**. | Each change applies at once: the current sentence is read again with the new voice / speed / pitch. | [ ] | [ ] |
@@ -709,15 +709,15 @@ monitor, so the pages scroll).
 
 | # | Do this | Expected | W | F |
 |---|---|---|---|---|
-| A.1 | Open the dense article. Wait 2 seconds. | At the right edge, just left of the scroll bar, there are **3 thin, pale violet lines** (marks). The ends of the text lines beside them are still readable. Nothing else on the page changed. | [ ] | [ ] |
-| A.2 | Hover the second mark. | The mark gets wider and full violet. A small card appears to its left: "Hard part 2 of 3" and the reason, e.g. "Long sentences and long words". Moving the pointer away hides the card and the mark goes thin again. | [ ] | [ ] |
+| A.1 | Open the dense article. Wait 2 seconds. | At the right edge, just left of the scroll bar, there are **3 thin, pale teal lines** (marks). The ends of the text lines beside them are still readable. Nothing else on the page changed. | [ ] | [ ] |
+| A.2 | Hover the second mark. | The mark gets wider and full teal. A small card appears to its left: "Hard part 2 of 3" and the reason, e.g. "Long sentences and long words". Moving the pointer away hides the card and the mark goes thin again. | [ ] | [ ] |
 | A.2a | Double-click the last word of a text line right beside a mark, in the gap between two marks. | The word is selected as usual: the rail does not get in the way of the page. | [ ] | [ ] |
-| A.3 | Scroll to the top. Click the **third** mark. | The page scrolls so that paragraph sits near the top of the window; it is tinted light violet for about a second and a half, then the tint goes. | [ ] | [ ] |
-| A.4 | Keyboard only: click once on the page's empty margin, press **Ctrl+Home**, then **Tab**. | The first mark widens, gets a violet focus ring and its card shows the reason. **Tab** again moves to the second mark. **Esc** hides the card; the focus ring stays. | [ ] | [ ] |
+| A.3 | Scroll to the top. Click the **third** mark. | The page scrolls so that paragraph sits near the top of the window; it is tinted light teal for about a second and a half, then the tint goes. | [ ] | [ ] |
+| A.4 | Keyboard only: click once on the page's empty margin, press **Ctrl+Home**, then **Tab**. | The first mark widens, gets a teal focus ring and its card shows the reason. **Tab** again moves to the second mark. **Esc** hides the card; the focus ring stays. | [ ] | [ ] |
 | A.5 | With the second mark focused, press **Enter**. | The page scrolls to that part. The focus ring stays on the mark, so **Tab** goes straight to the next one. | [ ] | [ ] |
 | A.6 | Narrator on (Ctrl+Win+Enter). Tab to a mark, press Enter. Narrator off. | Narrator says something like "Hard part 1 of 3: long sentences and long words. Go to it, button", and after Enter "Moved to hard part 1 of 3…". | [ ] | [ ] |
 | A.7 | Open http://localhost:5500/long-article.html (the long guide). | Several marks along the rail, spread over the page; the plain sections have none. | [ ] | [ ] |
-| A.8 | Click the first mark and leave the page still for about 10 seconds. | That mark turns **grey** (read). The others stay violet. Hovering the grey one still shows its reason. | [ ] | [ ] |
+| A.8 | Click the first mark and leave the page still for about 10 seconds. | That mark turns **grey** (read). The others stay teal. Hovering the grey one still shows its reason. | [ ] | [ ] |
 | A.9 | Popup → Research tools → **Show the feature panel on pages** on. | The panel (top right) has a **Hard parts** list with the same parts. Clicking one scrolls there. Panel off again. | [ ] | [ ] |
 | A.10 | Popup → Focus mode **On**, then **Off**. | The marks move a little if the layout changed, and are still beside their paragraphs. | [ ] | [ ] |
 | A.11 | Open http://localhost:5500/ (the list of samples). | No rail at all (no hard parts on this page). | [ ] | [ ] |
@@ -755,7 +755,7 @@ the model in the background).
 |---|---|---|---|---|
 | B.1 | Double-click the word **sedimentation** (paragraph 1). | The toolbar shows **Highlight, Add note, Read aloud, Explain**. | [ ] | [ ] |
 | B.2 | Click **Explain**. | The toolbar goes; the Explain card opens right under the word, at once. It shows **sedimentation** *noun*, a one-line meaning and "Definition from WordNet 3.1." Below: **Depth** (Simple / Normal / Detailed) and **Explain more**. | [ ] | [ ] |
-| B.3 | Click **Explain more**. | A small violet lens appears with "Reading the paragraph…"; its ring draws itself round while it works. Within about a second the line says "Writing…" and the explanation writes itself in above it, word by word. When it is finished the lens and the line go. Under it: "AI-generated, may be wrong." and **Read aloud**, **Copy**, **Save as note**, and a box **Ask a follow-up question**. | [ ] | [ ] |
+| B.3 | Click **Explain more**. | A small teal lens appears with "Reading the paragraph…"; its ring draws itself round while it works. Within about a second the line says "Writing…" and the explanation writes itself in above it, word by word. When it is finished the lens and the line go. Under it: "AI-generated, may be wrong." and **Read aloud**, **Copy**, **Save as note**, and a box **Ask a follow-up question**. | [ ] | [ ] |
 | B.4 | Click **Simple**. | A new, shorter, plainer explanation is written in its place: at most 2 short sentences (40 words). **Normal** is about 80 words, **Detailed** about 160; none goes past its limit. | [ ] | [ ] |
 | B.4a | Double-click **filtration**, then **pathogen**, then **cognition**, each time press **Alt+Shift+E**. | Each one shows a definition from WordNet (all 82,000 words are now included). | [ ] | [ ] |
 | B.4b | Windows Settings → Accessibility → Visual effects → **Animation effects off**. Open the card on a sentence. Turn animation effects back on. | No moving lens: only the line "Reading the paragraph…" then "Writing…". | [ ] | [ ] |
@@ -763,7 +763,7 @@ the model in the background).
 | B.6 | Select the whole first sentence of paragraph 2 with the mouse, click **Explain**. | No definition (it is a sentence); the explanation starts by itself. | [ ] | [ ] |
 | B.7 | In **Ask a follow-up question** type `why does that matter?` and press **Enter**. | Your question appears in bold under the explanation, and the answer is written in below it. | [ ] | [ ] |
 | B.8 | Click **Save as note**, then **Close**. Open the dashboard → Highlights and notes. | The button said "Saved as note". The sentence is highlighted blue on the page; the dashboard lists it with a note starting "Explained by Gemini Nano (AI-generated, may be wrong)". | [ ] | [ ] |
-| B.9 | Keyboard only: select a word with **Shift+arrow keys** (click at the start of a word first), press **Alt+Shift+E**. | The card opens and has a violet focus ring. **Tab** goes to Close, then the depth (arrow keys change it), then the buttons. **Esc** closes the card and the word is still selected. | [ ] | [ ] |
+| B.9 | Keyboard only: select a word with **Shift+arrow keys** (click at the start of a word first), press **Alt+Shift+E**. | The card opens and has a teal focus ring. **Tab** goes to Close, then the depth (arrow keys change it), then the buttons. **Esc** closes the card and the word is still selected. | [ ] | [ ] |
 | B.10 | Popup → Reader view **On**. Select a word inside reader view, press **Alt+Shift+E**, then **Explain more**. | The card opens on top of reader view. Under the answer, **Save as note** is greyed out with "Notes can only be saved on the page itself." Pressing it does nothing. **Esc** closes only the card; reader view stays. Close reader view. | [ ] | [ ] |
 | B.11 | Press **Alt+Shift+E** with nothing selected. | One line bottom-right: "Select a word or a passage first, then press Explain." | [ ] | [ ] |
 | B.12 | Open the card on a word, then press **Alt+Shift+Z**. | The card closes with everything else. | [ ] | [ ] |
@@ -786,8 +786,8 @@ Same setup. Open the **cluttered** sample, click once in the page.
 
 | # | Do this | Expected | W | F |
 |---|---|---|---|---|
-| C.1 | Press **Alt+Shift+K**. | A box "Ask AdaptLens" opens in the middle, with the cursor in it, and a list of 10 actions under it. | [ ] | [ ] |
-| C.2 | Press **↓** three times, then **↑** once. Press **Tab**. | A violet outline moves through the list; the cursor stays in the box. Tab does not leave the box. | [ ] | [ ] |
+| C.1 | Press **Alt+Shift+K**. | A box "Ask AdaptLens" opens in the middle, with the cursor in it, and a list of 11 actions under it. | [ ] | [ ] |
+| C.2 | Press **↓** three times, then **↑** once. Press **Tab**. | A teal outline moves through the list; the cursor stays in the box. Tab does not leave the box. | [ ] | [ ] |
 | C.3 | Type `this is too cluttered`, press **Enter**. | The box closes. Focus mode or reader view comes on; the corner card says "… is on for this tab, because you asked: "this is too cluttered"." | [ ] | [ ] |
 | C.4 | Click **Undo** on that card. | The page is back as it was. | [ ] | [ ] |
 | C.5 | Alt+Shift+K, type `reader view` (exact name), Enter. Then Alt+Shift+K again. | Reader view opens. The list now starts with **Recently used: Reader view**. | [ ] | [ ] |
@@ -801,11 +801,50 @@ Same setup. Open the **cluttered** sample, click once in the page.
 | C.13 | Dashboard `#developer` → untick **Command box**. Press Alt+Shift+K on the page. | Nothing opens. Tick it again. | [ ] | [ ] |
 | C.14 | Narrator on. Alt+Shift+K, press ↓ twice. Narrator off. | Narrator says "Ask AdaptLens, combo box" and reads each highlighted action. | [ ] | [ ] |
 
+| C.15 | Alt+Shift+K, look at the top of the box. | "Ask AdaptLens" with a small grey **Beta** next to it (plain text, no box around it). Dashboard → About says the command box is in beta and understands more ways of asking as phrases are added. | [ ] | [ ] |
+| C.16 | Alt+Shift+K, type `the grey text is hard to see`, Enter. Undo. | Low-vision mode comes on, "because you asked". Undo turns it off. | [ ] | [ ] |
+
+## Phase T — Appearance: themes (after C) — 10 min
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| T.1 | Open the dashboard. Find **Appearance** (also in the left menu). | Three themes, each with a small preview card (Aa, grey text, a coloured "On"): **Ink & Teal** (ticked), Reading Room, Ink Blue. Under them: **Light** (ticked), Dark, Match system. | [ ] | [ ] |
+| T.2 | Click **Reading Room**. | The dashboard turns green-accented at once (links, buttons, ticked rows). Nothing else changes. | [ ] | [ ] |
+| T.3 | Click **Dark**. Open the popup on a web page. | The dashboard turns dark at once; the popup is dark with green buttons too. | [ ] | [ ] |
+| T.4 | On the dense article: hover a hard-parts mark; press Alt+Shift+K; select a word and press Alt+Shift+E. | The mark, its card, the command box and the Explain card are all dark with green accents. The page itself stays as it was. | [ ] | [ ] |
+| T.5 | Click **Ink Blue**, then **Light**. Turn on the reading ruler from the popup; look at the toolbar badge. | Everything is light with deep blue accents. The badge is dark blue ("you"); after AdaptLens changes something itself it is blue-ish in the accent colour. | [ ] | [ ] |
+| T.6 | Turn on **Migraine-friendly mode** and open the command box. | The page dims; AdaptLens's own cards are dark whatever the theme. Turn migraine mode off. | [ ] | [ ] |
+| T.7 | Keyboard only on Appearance: Tab to the themes, use the arrow keys; Tab to Light/Dark. | Arrows move between themes and apply each at once; a clear focus ring is visible in every theme. | [ ] | [ ] |
+| T.8 | **Match system**, then Windows Settings → Personalisation → Colours → Dark, and back. | AdaptLens follows Windows. Set Appearance back to **Ink & Teal, Light**. | [ ] | [ ] |
+| T.9 | Dashboard → Export all my data; open the file. Then Delete everything, set up again. | The file's `settings` has `"theme"` and `"colourMode"`. After Delete everything the dashboard is Ink & Teal, light. | [ ] | [ ] |
+| T.10 | Onboarding (after Delete everything), step 3. | Under "How much should AdaptLens do", "How AdaptLens looks" with the same small picker; choosing a theme changes the onboarding page at once. | [ ] | [ ] |
+
 **Phrases to try** (write any that go wrong in the notes, with what happened):
 `too much going on`, `I keep losing my place`, `the words are too small`,
 `it's too bright`, `make it easier to read`, `go back`.
 
 ---
+
+## Phase E — Study sessions (feature E) — 15 min
+
+Open the **long** sample (`long-article.html`), click once in the page.
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| E.1 | Press **Alt+Shift+K**, type `start studying`, Enter. | A card "Study session" bottom-right: "No tasks yet.", the cursor in "Add a task". | [ ] | [ ] |
+| E.2 | Type `Read about soil, 15 min`, Enter. Type `Make notes on section 2`, Enter. | Two tasks in a list, each with a checkbox, Start and Remove: "Read about soil, 15 minutes" and "Make notes on section 2". "Added: …" under the box; the cursor stays in the box. | [ ] | [ ] |
+| E.3 | Click **Start** next to "Read about soil". | The list closes. Focus mode is on; the countdown card says "Task: Read about soil", "Focus: 14:59 left", with **Done** and **Stop focus session**. | [ ] | [ ] |
+| E.4 | Scroll down a little and read for 10 s. Switch to another tab (Ctrl+Tab) for **20 seconds**, then come back. | Within a few seconds a card above the countdown: "Lost the thread? You were on 'Read about soil'." and "Why: you were away from this tab for a while." Buttons: Back to it, Not now. | [ ] | [ ] |
+| E.5 | Scroll far down, then click **Back to it**. | The page scrolls back to the paragraph you were on and tints it for a moment. | [ ] | [ ] |
+| E.6 | Click **Done** on the countdown card. | The countdown goes. A card: "Done: Read about soil." "Next: Make notes on section 2?" with Start next (focused) and Not now. | [ ] | [ ] |
+| E.7 | Press **Enter**. | The countdown comes back: "Task: Make notes on section 2", about 25 minutes. | [ ] | [ ] |
+| E.8 | Switch tabs for 20 s again, come back, click **Not now** on the nudge. Then switch away and back a few more times within 5 minutes. | The nudge closes, and does not come back for at least 5 minutes. | [ ] | [ ] |
+| E.9 | Click **Stop focus session**. Open the popup. | The countdown goes. The popup's Study session box says "1 task still to do." with Open my task list and End session. | [ ] | [ ] |
+| E.10 | Popup → **End session**. Reload the page, Alt+Shift+K → `start studying`. | The unfinished task is still on the list ("Make notes on section 2"); "Read about soil" is ticked and struck through. | [ ] | [ ] |
+| E.11 | Dashboard → **Study sessions**. | The tasks are listed (finished ones struck through); "Clear 1 finished task" removes the done one. | [ ] | [ ] |
+| E.12 | On the long sample, scroll to about two-thirds down, wait 10 s, click in the address bar and press Enter (reload from the top). No session needed. | After a second or two, a small card bottom-right: "Continue where you left off?" with "About 60 % down" and the first words. **Continue** takes you there. | [ ] | [ ] |
+| E.13 | Keyboard only: open the list, Tab through it, Space on a checkbox, Esc. | Checkbox, Start and Remove for each task, then the box, Add, End session and Close, in order with a clear focus ring; Space ticks the task; Esc closes the card. | [ ] | [ ] |
+| E.14 | Narrator on: start a task, and wait at the countdown. | Narrator says "…: timer started, 15 minutes left." once and does not read the time every second. The nudge is read without moving your focus. | [ ] | [ ] |
 
 ## Phase 15 — Automated tests (before every commit)
 

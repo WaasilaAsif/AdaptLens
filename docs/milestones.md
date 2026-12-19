@@ -332,3 +332,27 @@ model takes about 10 s; Save as note doesn't work inside reader view; English on
 **Known issues:** English only until Urdu and Farsi phrases are added; accuracy on phrasings unlike the seed set is
 low (it then asks instead of acting).
 
+## After C — themes and the more-contrast request (2026-12-19)
+
+- **Themes for AdaptLens's own UI:** Ink & Teal (default), Reading Room, Ink Blue × Light (default) / Dark /
+  Match system; dashboard Appearance and onboarding step 3, live swatches; stored in settings, exported,
+  reset by Delete everything. The violet is gone (it stays in the M6 notes above as history).
+- Token sets derived from the owner's bases (`src/shared/theme.ts`, `scripts/build-themes.mjs`); contrast
+  of every pair in every set unit-tested; no hard-coded colours (unit-tested). Rail marks at rest 75 %.
+- Command box labelled **Beta**, with a line in the dashboard.
+- New request **more-contrast** → low-vision mode; "my eyes are tired" removed; examiner test file;
+  retrained (held-out 0.68, 5-fold 0.65). Impeccable check: one fix (Explain depth control).
+- Unit 339, E2E 83 (+ new theme E2E). `docs/design-review.md` has the contrast table and 48 screenshots.
+
+## Feature E — Study sessions (2026-12-19, reduced scope)
+
+- **Built:** "Start studying" from the popup or the command box; a short to-do list (one task per line,
+  optional time); Start runs the task's timer in the existing focus timer card with focus mode on; Done
+  checks it off and offers the next task; time up asks "Is it done?". Focus coach: drift score from existing
+  signals, nudge through the initiative controller naming the task ("Back to it" / "Not now" = undo,
+  learned). "Continue where you left off" on long pages, with or without a session (M8 anchoring, page
+  address hashed). Dashboard lists the tasks.
+- **Dropped on 19 Dec (future work):** session summary, highlight export, insights page, learned lengths.
+- New: `src/intelligence/drift.ts`, `decideNudge` in `controller.ts`, `src/features/study/`,
+  `src/popup/StudyControl.tsx`, storage key `study`, flag `study`, message `OPEN_STUDY`.
+- Unit 363 (`study.test.ts`), E2E 3 new in `study.spec.ts`.

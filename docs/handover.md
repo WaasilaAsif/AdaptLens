@@ -4,6 +4,21 @@ For a new Claude Code session starting **M8.5 Read aloud** and then M9–M13.
 Read this first, then `README.md` (source of truth), `docs/milestones.md`,
 `docs/decisions.md` and `docs/architecture.md`.
 
+## Demo phase status (2026-12-19, after feature E)
+- Done and accepted: A hard-parts map, B Explain this, C requests in your own words (with follow-ups:
+  more-contrast intent, examiner test file, themes, Beta label). Done, awaiting review: **E study sessions** (reduced scope: to-do list + task timers, focus coach, resume reading; summary/export/insights are future work).
+- Next: D voice requests (Step 0 first: on-device speech recognition check; ask before `offscreen` and the
+  microphone), then F design + latency pass with presentation mode.
+- Owner rhythm: build one feature, patches in `patches/` (`node patches/mkpatch.mjs`), a build in
+  `release/stable-<feature>/`, report, stop and wait for "continue". The owner commits; never run git
+  commands other than `status` and `diff`.
+- Intent accuracy: the team adds phrases to `ml/intents/intents.csv` and 30 examiner phrases to
+  `ml/intents/examiner.csv` (never trained on). When they say the data is in: retrain
+  (`ml/train_intents.py`, needs scikit-learn) and report held-out, 5-fold, per intent, per language,
+  confusion matrix, and the intents below 0.85. Do not write training phrases; only suggest phrasings.
+- Study sessions in brief: `src/features/study/`, `src/intelligence/drift.ts`, `decideNudge` in
+  `controller.ts`, storage key `study`, flag `study`, message `OPEN_STUDY`.
+
 ## Project
 AdaptLens: a Chrome Manifest V3 extension for adaptive cognitive accessibility. It senses reading
 difficulty, predicts struggle, and adapts the page with an explainable, mixed-initiative loop.
@@ -48,8 +63,14 @@ difficulty, predicts struggle, and adapts the page with an explainable, mixed-in
   to page content.
 - **Design** (see the top of `src/shared/page.css`; on-page tokens in `src/content/ui/ui-kit.ts` `TOKENS_CSS`):
   - One typeface: Atkinson Hyperlegible Next.
-  - Cool paper/ink colours; violet `#4b36c4` (dark mode `#a99bff`) marks AdaptLens; a ring is the brand mark.
-  - Light and dark mode; contrast at least 4.5:1.
+  - **Themes (after C):** the reader picks AdaptLens's own look: Ink & Teal (default), Reading Room or Ink
+    Blue, each Light (default), Dark or Match system (dashboard Appearance, onboarding step 3). The violet is
+    gone. Only bases live in `src/shared/theme.ts`; everything else is derived; `node scripts/build-themes.mjs`
+    regenerates the block in `page.css` (a unit test fails if stale). On-page cards: `hostThemeCss()` in
+    `TOKENS_CSS`, `data-theme`/`data-mode` on each shadow host (set in `dom.ts`); migraine mode forces dark.
+    **No hard-coded colours** outside theme.ts, the adaptations and the reader's highlight colours (unit-tested).
+  - A ring in the accent colour is the brand mark. Radius 6 / 8 px. Contrast ≥ 4.5:1 text, ≥ 3:1 borders,
+    checked for every theme × mode in `tests/unit/theme.test.ts`; table in `docs/design-review.md`.
   - Chrome forces 75 % Segoe UI on extension pages, so the font is set on `body`.
 - **Testing doc style:** sequential steps with W/F checkboxes. Write for non-experts: the "Words used" table
   explains the Tab key, Esc, and that "announced" means Narrator speaks it.
@@ -88,7 +109,8 @@ difficulty, predicts struggle, and adapts the page with an explainable, mixed-in
   onboarding.
 - **Messages:** `src/shared/messages.ts`; tab messages include `START_FLAGGING`.
 - **Storage:** `src/shared/storage.ts`, everything sanitised on read.
-  - Keys: `settings` (includes `selectionToolbar`), `adaptations`, `userModel`, `activity`, `labels`, `annotations`.
+  - Keys: `settings` (includes `selectionToolbar`, `theme`, `colourMode`), `adaptations`, `userModel`, `activity`,
+    `labels`, `annotations`, `readAloud`, `featureFlags`, `commands`, `study`.
 - **Pages:** `src/popup`, `src/dashboard` (section menu `DASHBOARD_SECTIONS`), `src/onboarding`.
 - **Intelligence** (`src/intelligence/`): logistic-regression classifier, user model with EMA + hysteresis,
   Thompson-sampling bandit Beta(kept, undone) per (site category × bucket), and a mixed-initiative

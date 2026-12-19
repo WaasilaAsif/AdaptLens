@@ -15,8 +15,11 @@ words, and its limits. Start with the viva quick reference below.
 | `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
 | `features/explain` + `explain-depth.ts` (B) | Explains selected text next to it: a WordNet definition at once, then Gemini Nano on this device at the reader's preferred depth. | Depth = Thompson sampling over Simple / Normal / Detailed per kind of site; prior Beta(6, 1) for the default (from reading-difficulty trait or "struggling" now → Simple, else Normal) and Beta(1, 2) for the others; switching depth = "undone" for the old one, reading an answer to the end = "kept". | English only (Gemini Nano has no Urdu or Farsi); a cold model takes ~10 s; the definition list only covers the words WordNet ranks as common. |
 | `features/explain/dictionary.ts` (B) | Finds a word's definition among 82,000 WordNet words without building a big object. | Each letter file is a sorted word array plus a parallel definitions array; binary search finds a word in ≤ 17 comparisons (log₂ of the largest letter's ~9,000 words). Measured against a plain object and a DAWG (compressed trie): smallest file, half the memory, 6× faster parse. | Definitions are 85 % of the bytes, so the key format barely changes the download. |
-| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered") into one of 9 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 153 English seed phrases: cross-validated accuracy 0.68; phrasings far from the examples get a question, not an action. |
+| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered") into one of 10 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 152 English phrases after the more-contrast split: held-out 0.68, cross-validated 0.65; phrasings far from the examples get a question, not an action. The team adds phrases, and a separate 30-phrase examiner file is never trained on. |
+| `shared/theme.ts` (after C) | AdaptLens's own look: three themes × light / dark / match system, chosen by the reader. | Each theme gives background, text and accent; every other colour is a mix of those, searched for the lightest that still passes WCAG (4.6:1 quiet text, 3.1:1 borders). A unit test checks 22 pairs in all six sets. | Only AdaptLens's own UI; the page and the adaptations keep their colours. |
 | `chooseForIntent` in `bandit.ts` (C) | Picks which adaptation answers a request, learned per user and per request. | Thompson sampling over the request's candidates; the usual answer starts at Beta(2, 1), the others at Beta(1, 1), plus this user's kept/undone counts for that request. | A request with one candidate ("bigger text" → low-vision mode) has nothing to learn yet. |
+| `drift.ts` (E) | How likely the reader has drifted from their study goal. | max(return, 0.35 × tab switches + 0.2 × hidden share + 0.2 × idle share + 0.25 × stall), each 0–1; return = back after 5–15 s away; stall = no forward progress for 1–3 min. Smoothed (60 % new) with hysteresis: drifting from 0.5, back below 0.3. | Weights are reasoned, not fitted; leaving the tab to look something up for the study counts as drifting. |
+| `decideNudge` in `controller.ts` (E) | Decides whether the focus coach nudges. | benefit = drift score × P(welcome); P(welcome) = mean of Beta(kept + 2, undone + 1) from "Back to it" / "Not now"; nudge if benefit ≥ 0.35 + 0.4 × cost; 2 / 5 min cooldown; at most 4 per session. | One P(welcome) per person, not per kind of page. |
 | `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
 
 Questions to expect, with short answers:
@@ -1439,3 +1442,168 @@ reduced motion: no animation.
   three and "None of these".
 - **"Don't do this on sites like this"** on the toast after a request blocks
   that adaptation for suggestions too; a later request still works (it asked).
+
+## After C — themes for AdaptLens's own UI, and the more-contrast request (2026-12-19)
+
+**Owner decision.** Drop the violet. Comfort is personal, so the reader picks
+how AdaptLens looks: **Ink & Teal** (default), **Reading Room** or **Ink Blue**,
+each **Light** (default), **Dark** or **Match system**. Chosen in the dashboard
+(Appearance) and in onboarding (step 3), with a live swatch per theme. It is part
+of `settings` (`theme`, `colourMode`), sanitised on read (unknown values → Ink &
+Teal, light), included in export, and reset by Delete everything.
+
+**Tokens, not colours.** `src/shared/theme.ts` holds only the owner's bases
+(background, text, accent per theme and mode; Ink Blue's amber mark) and derives
+the rest: card surface (a touch lighter or darker than the page), quiet text and
+borders (the lightest mix of text into the background that passes 4.6:1 and
+3.1:1), soft accent tints and their hover, a "you" colour (blue; amber-brown in
+Ink Blue, so it differs from the accent), danger, the running dot, focus ring
+(= accent), note mark. `scripts/build-themes.mjs` writes the CSS block in
+`page.css`; on-page cards get the same sets through `hostThemeCss()` in
+`TOKENS_CSS`, keyed by `data-theme`/`data-mode` on each shadow host. Radii are
+now 6 / 8 px everywhere (were 8–16).
+
+**What does not follow the theme, and why.** The adaptations (they change the
+page's own look for a reading need), the reader's highlight colours (their
+content), and the page itself. Migraine-friendly mode forces AdaptLens's own
+cards to the dark set, so a bright card does not glare over a dimmed page.
+
+**Contrast.** None of the bases failed, so none were changed. Adjusted: the
+hard-parts rail mark at rest from 60 % to 75 % opacity (teal at 60 % was 2.7:1
+on white; now ≥ 3.6:1), and the dashboard's highlight swatches became solid
+fills with dark text (the translucent ones went muddy in dark mode). Full table
+and screenshots: `docs/design-review.md`. A unit test fails on any hard-coded
+colour outside `theme.ts`, the adaptations and the reader's highlight colours.
+
+**The badge** uses the theme's light accent (AdaptLens changed something) and
+"you" colour (you did), white text, all ≥ 4.5:1.
+
+**Command box "Beta".** A small grey text label next to "Ask AdaptLens", and a
+line in the dashboard's About: it understands more ways of asking as example
+phrases are added.
+
+**more-contrast.** The owner's five contrast phrases moved out of bigger-text
+into a new request, `more-contrast` → low-vision mode, learned separately from
+bigger-text in the bandit. "my eyes are tired" was removed from too-bright (it
+pulled read-aloud phrases). Retrained: held-out 0.68, 5-fold 0.65; per request
+in the training output. `ml/intents/examiner.csv` holds the team's 30 examiner
+phrases; training refuses to run if one of them is also a training phrase and
+reports its accuracy separately.
+
+## Feature E — Study sessions (2026-12-19, reduced scope)
+
+**What.** "Start studying" (popup or command box) opens the session's to-do
+list as a card bottom-right. A task is one line, with an optional time at the
+end ("Read chapter 3, 25 min"; "1 h"; no time means 25 minutes). **Start** on a
+task turns focus mode on with its timed session, so the existing countdown card
+shows "Task: Read chapter 3" with **Done** and **Stop focus session**. Done
+checks the task off and a small card offers the next unfinished task ("Start
+next"). Stop ends the timer and keeps the task. When the time runs out, a card
+asks "Is it done?" (Done / Keep it for later). Unfinished tasks stay for next
+time. Long pages remember the reading position and offer "Continue where you
+left off", with or without a session.
+
+**Scope change.** On 19 Dec the owner reduced E: the session summary, the
+highlight export and the insights page were dropped (README, Future work). They
+had been built; they were removed, not hidden, so no dead code ships.
+
+**Why reuse focus mode.** One timer, one Stop button: whatever ends focus mode
+(Stop, the timer, End session in the popup) stops the task's timer at once
+(`checkStudyFocus` runs on every adaptation change).
+
+**Accessibility.** The list is a real list (`ul` labelled "Tasks") of native
+checkboxes whose names are the task ("Read chapter 3, 25 minutes"); Start and
+Remove buttons are named with the task ("Start: Read chapter 3"). The card
+keeps focus on the same control when it redraws. The countdown card has a
+polite live region that says "Read chapter 3: timer started, 25 minutes left."
+and then only "10 minutes left", "5 minutes left", "1 minute left"; the
+`role="timer"` element itself is not live, so a screen reader is not read the
+time every second. The nudge and next-task cards are polite live regions; the
+next-task card moves focus to its first button because the reader just pressed
+Done.
+
+### The drift score, in plain words
+
+The focus coach runs only in the tab where the task was started, and only while
+a task's timer runs. Once a second it takes signals AdaptLens already measured
+for M4 (no new sensing) and asks: "does this look like the reader has wandered
+off?" (`src/intelligence/drift.ts`, a pure function with unit tests):
+
+    raw = max(return, 0.35 × switches + 0.2 × hidden + 0.2 × idle + 0.25 × stall)
+
+- *return*: the tab has just come back into view after being away. 5 s away
+  counts 0, 15 s or more counts 1. Coming back after a stretch away is the
+  clearest sign on its own, so it is not averaged away by the others (that is
+  the `max`).
+- *switches*: tab switches in the last minute; 3 or more counts 1.
+- *hidden*, *idle*: share of the last minute the tab was hidden, and visible
+  but with no input for 10 s or more.
+- *stall* ("dwell without progress"): visible time since the top-most paragraph
+  on screen last moved further down the page; 1 min counts 0, 3 min counts 1. A
+  dense paragraph can take a minute, so a minute without progress is not drift.
+
+Each part is 0 to 1, so the score is 0 to 1. It is smoothed (60 % this second,
+40 % the last) so one noisy second does not flip it.
+
+**The threshold.** The reader counts as drifting when the smoothed score
+reaches **0.5**, and as back on track when it falls below **0.3** (hysteresis,
+as for struggle in M4: without the gap, a score hovering at 0.5 would flip every
+second). 0.5 means, for example: back after about 10 s away; or three tab
+switches plus half a minute hidden; or three minutes with no progress and some
+idling. Each time drifting starts is one "drift moment".
+
+**The nudge goes through the controller** (`decideNudge` in `controller.ts`),
+with the same bar as a suggestion: benefit = drift score × P(nudge welcome),
+nudge if benefit ≥ 0.35 + 0.4 × interruption cost. P(welcome) is the mean of
+Beta(kept + 2, undone + 1): "Back to it" counts as kept, "Not now" (or Esc) as
+undone, ignoring it as neither. The prior (2/3) says most people who start a
+study session want the coach. After four "Not now" and no "Back to it",
+P(welcome) is 2/7 ≈ 0.29, so even a full drift score (1 × 0.29) is below the
+bar of 0.35: the coach has backed off for this person (unit test). One "Back to
+it" brings it back up. Cooldowns: 2 min after a nudge, 5 min after "Not now";
+at most 4 nudges per task; never while typing, while media plays (it raises
+the cost) or while another AdaptLens card shows. Starting a study session is
+the reader's opt-in, so, like a typed request, the automation level does not
+block the coach.
+
+**"Back to it"** scrolls to the paragraph the reader was on the last time they
+were on track and tints it for a moment with the CSS Custom Highlight API (no
+change to the page's DOM).
+
+**Limits, said plainly.**
+- The weights and the 0.5 / 0.3 threshold are reasoned, not fitted: there was no
+  study data to fit them to. With the team's own sessions they could be tuned.
+- Leaving the tab to look something up *for* the study counts as drifting; the
+  coach cannot tell why the reader left. "Not now" teaches it to nudge less.
+- Thinking hard without scrolling or typing looks like a stall after 1–3 min.
+- One P(welcome) per person, not per task or per kind of page.
+- Only the session's tab is watched; reading the same material in another tab
+  looks like being away.
+
+**Resume reading.** On long pages (3+ screens, 8+ paragraphs) the top-most
+paragraph on screen is saved every 5 s when it changes: its first 60 characters
+with 32 characters of context (the M8 text quote) and how far down the page it
+is. The page is stored as a hash of its address (two 32-bit FNV-1a hashes), so
+the list is not a readable history; it is not encryption. Positions older than
+30 days are dropped, at most 100 are kept, and the dashboard has "Forget
+reading positions". When the page is opened again near the top, a small card
+bottom-right offers "Continue where you left off?"; one click scrolls there.
+Pages repeat their opening words more than highlights do, so among the matches
+with the best context the one nearest the saved place wins.
+
+**Storage.** One key, `study`: the running session (task id, when its timer
+ends, drift moments, nudges), the to-do list (at most 50 tasks, 120 characters
+each, 1–180 minutes), reading positions and the nudge counts. Sanitised on read
+(bad ids, empty tasks and duplicates dropped; a running task that is no longer
+on the list stops), exported, cleared by Delete everything; Reset learning
+clears the nudge counts.
+
+**Latency** (long sample page, 3 runs, from the key press or click to the card
+in the page): command box Enter → to-do list 38–46 ms; Start → countdown card
+46–47 ms; Done → next-task card 26–31 ms. The coach's 1 s tick reads cached
+paragraphs and the sensing summary only.
+
+**Future work.** A summary at the end of a session (time focused, drift
+moments, highlights made) with "Export highlights as notes" as Markdown; an
+insights page; session and break lengths learned from when this reader's focus
+drops.

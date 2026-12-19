@@ -29,7 +29,7 @@ export function badgeColours(theme: ThemeId = DEFAULT_THEME): { user: string; ad
   return { user: tokens.you, adaptlens: tokens.lens, paused: tokens.muted };
 }
 
-export const BADGE_TEXT_COLOUR = '#FFFFFF';
+export const BADGE_TEXT_COLOUR = '#FFFFFF'; // fixed-colour: Chrome's badge text, checked against every badge colour
 
 const plural = (n: number) => (n === 1 ? 'adaptation' : 'adaptations');
 

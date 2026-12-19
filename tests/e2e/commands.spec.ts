@@ -74,7 +74,7 @@ test('Alt+Shift+K opens a keyboard-only combobox; arrows move, Esc closes and gi
   const list = host(page).getByRole('listbox', { name: 'Actions' });
   await expect(box).toHaveAttribute('aria-controls', (await list.getAttribute('id')) ?? 'missing');
   // Every action is listed, nothing highlighted yet.
-  await expect(list.getByRole('option')).toHaveCount(10);
+  await expect(list.getByRole('option')).toHaveCount(11); // 10 actions + "Start a study session" (feature E)
   await expect(box).not.toHaveAttribute('aria-activedescendant', /.+/);
 
   await page.keyboard.press('ArrowDown');

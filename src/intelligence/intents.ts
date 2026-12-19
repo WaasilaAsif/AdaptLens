@@ -13,8 +13,11 @@ export { INTENT_NAMES, type IntentName };
 export type IntentSource = 'typed' | 'command' | 'choice';
 
 /** Every input becomes one of these, and goes through the engine and the controller. */
+/** What the command box can run: a request the classifier knows, or an action only typed or picked by name. */
+export type CommandAction = IntentName | 'study';
+
 export interface Intent {
-  action: IntentName;
+  action: CommandAction;
   /** For a command naming one adaptation ("Reading ruler"): which one. */
   params?: { adaptation?: string };
   confidence: number;

@@ -68,6 +68,7 @@ import type { RunResult } from '../features/commands/box';
 import type { Intent } from '../intelligence/intents';
 import { readElement, readRange, selectedRange } from '../features/read-aloud';
 import { ADAPTATION_NAMES } from '../intelligence/explain';
+import { applyStudyFlag, checkStudyFocus, closeStudyCards, openStudy, startStudyFeature, stopStudyFeature } from '../features/study';
 import { annotationCounts, applyAnnotationFlags, clearAnnotationsFromPage, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
@@ -135,8 +136,15 @@ async function runIntent(intent: Intent, said: string): Promise<RunResult> {
       restorePage();
       showNotice('Page restored. Every adaptation is off.');
       return { ok: true };
+    case 'study':
+      if (!flagOn('study')) return { ok: false, message: 'Study sessions are switched off.' };
+      // The box closes first, then the to-do list takes the focus.
+      window.setTimeout(() => void openStudy().then((result) => !result.ok && showNotice(result.reason ?? CALM_FAILURE)), 0);
+      return { ok: true };
   }
 }
+
+const STUDY = { running: () => running };
 
 /** Keeps the feature panel's "Hard parts" list in step with the marks. */
 function listHardParts(): void {
@@ -169,6 +177,8 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
     case 'OPEN_COMMAND_BOX':
       if (running) void openCommandBox();
       return { ok: running };
+    case 'OPEN_STUDY':
+      return { ok: false, reason: 'not handled here' }; // answered asynchronously in the listener
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
         const reason = paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is switched off. Set it up again from the toolbar.';
@@ -205,6 +215,8 @@ function answer(message: TabMessage): TabResponseFor[TabMessage['type']] {
     case 'EXPLAIN_SELECTION':
     case 'OPEN_COMMAND_BOX':
       return { ok: false };
+    case 'OPEN_STUDY':
+      return { ok: false, reason: CALM_FAILURE };
     case 'PING_CONTENT':
       return { ok: true };
     case 'GET_INTERVENTIONS':
@@ -228,6 +240,7 @@ function restorePage(): void {
   safely('restore: close notes, toolbar and flag picker', clearAnnotationsFromPage);
   safely('restore: close the Explain card', closeExplain);
   safely('restore: close the command box', closeCommandBox);
+  safely('restore: close the study cards', closeStudyCards);
   safely('restore: close the feature panel', hideDebugPanel);
   safely('restore: close the labelling question', () => {
     stopLabelling();
@@ -274,6 +287,8 @@ function afterInterventionsChanged(): void {
   if (count > 0) startObserver(refreshActive);
   else stopObserver();
   reportBadge({ count, byAdaptLens: getInterventionState().local.length, paused });
+  // A study session ends with focus mode (feature E).
+  safely('study session follows focus mode', checkStudyFocus);
 }
 
 /** Research tools from the popup: the debug panel and labelling mode (both off by default). */
@@ -318,6 +333,7 @@ async function activate(settings: Settings): Promise<void> {
   await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
   startExplain({ situation: explainSituation });
   startCommands({ run: runIntent });
+  startStudyFeature(STUDY);
 }
 
 /** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
@@ -334,6 +350,7 @@ function deactivate(): void {
   safely('stopping the hard-parts map', stopHardParts);
   safely('stopping Explain', stopExplain);
   safely('stopping the command box', stopCommands);
+  safely('stopping study sessions', stopStudyFeature);
   undoAll();
   afterInterventionsChanged();
 }
@@ -383,6 +400,7 @@ function applyFlags(flags: FeatureFlags): void {
   applyHardPartsFlag(HARD_PARTS, running);
   applyExplainFlag();
   applyCommandsFlag();
+  if (running) applyStudyFlag(STUDY);
   if (lastSettings) applyResearchSettings(lastSettings);
   // A switched-on adaptation that is saved for all tabs comes back.
   void getAdaptations().then((saved) => {
@@ -406,6 +424,19 @@ async function start(): Promise<void> {
 
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     if (!isTabMessage(message)) return false;
+    if (message.type === 'OPEN_STUDY') {
+      if (!running) {
+        sendResponse({ ok: false, reason: paused ? 'AdaptLens is paused on this site.' : 'AdaptLens is not running on this page.' });
+        return false;
+      }
+      openStudy()
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          reportError('could not start the study session', error);
+          sendResponse({ ok: false, reason: CALM_FAILURE });
+        });
+      return true; // answered asynchronously
+    }
     sendResponse(answer(message));
     return false;
   });
@@ -467,6 +498,7 @@ function shutDownOrphaned(): void {
   safely('stopping the hard-parts map', stopHardParts);
   safely('stopping Explain', stopExplain);
   safely('stopping the command box', stopCommands);
+  safely('stopping study sessions', stopStudyFeature);
   undoAll();
   safely('stopping the page observer', stopObserver);
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');

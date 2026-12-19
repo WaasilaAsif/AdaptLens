@@ -33,7 +33,9 @@ export type FlagId =
   /** Feature B: "Explain" on the selection toolbar, Alt+Shift+E, and the Explain card. */
   | 'explain'
   /** Feature C: the command box (Alt+Shift+K) for typed requests. */
-  | 'commands';
+  | 'commands'
+  /** Feature E: study sessions (to-do list with task timers), the focus coach and "Continue where you left off". */
+  | 'study';
 
 export const FLAG_IDS: readonly FlagId[] = [
   'reading-profile',
@@ -51,6 +53,7 @@ export const FLAG_IDS: readonly FlagId[] = [
   'hard-parts',
   'explain',
   'commands',
+  'study',
 ];
 
 export type FeatureFlags = Record<FlagId, boolean>;
@@ -81,6 +84,7 @@ export const FEATURE_STATUS: Record<FlagId, FeatureStatus> = {
   'hard-parts': 'solid',
   explain: 'solid',
   commands: 'solid',
+  study: 'solid',
 };
 
 /** The demo profile: only features that tested solid are on. */
@@ -105,6 +109,7 @@ export const FLAG_TEXT: Record<FlagId, { name: string; what: string }> = {
   'hard-parts': { name: 'Hard-parts map', what: 'Marks at the right edge where the page gets hard; early suggestions.' },
   explain: { name: 'Explain this', what: 'Toolbar button, Alt+Shift+E and the Explain card (definitions and Gemini Nano).' },
   commands: { name: 'Command box', what: 'Alt+Shift+K: ask in your own words ("too cluttered") or type an action.' },
+  study: { name: 'Study sessions', what: 'A to-do list with a timer for each task, a focus coach, and "Continue where you left off" on long pages.' },
 };
 
 /** Missing or non-boolean entries become "on"; unknown keys are dropped. */

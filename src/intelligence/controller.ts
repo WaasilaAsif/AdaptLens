@@ -157,3 +157,50 @@ export function decide(input: ControllerInput): Decision {
   }
   return wait(`${numbers} below suggest bar ${suggestBar.toFixed(2)}`);
 }
+
+// ---------------------------------------------------------------------------
+// Focus coach nudge (feature E, study sessions). The same idea as above:
+//
+//     benefit = P(drifted) × P(the nudge is welcome)
+//     nudge if benefit ≥ 0.35 + 0.4 × cost
+//
+// P(drifted) is the drift score (intelligence/drift.ts); P(welcome) is learned
+// from "Back to it" (kept) and "Not now" (undone). Starting a study session is
+// the reader's opt-in, so, like a typed request, the automation level does not
+// stop it; everything else does (typing, another card showing, cooldowns, a
+// limit per task).
+
+/** Nudges per task timer at most. */
+export const MAX_NUDGES_PER_SESSION = 4;
+
+export interface NudgeInput {
+  paused: boolean;
+  /** "Nudge me if I drift" was ticked when the session started. */
+  coachOn: boolean;
+  drift: { score: number; drifting: boolean };
+  /** P(the nudge is welcome), from nudgeWelcome(). */
+  welcome: number;
+  /** msSinceLastAction and lastWasRejected refer to the last nudge; actionsThisPage = nudges this session. */
+  interruption: Interruption;
+}
+
+export type NudgeDecision = { kind: 'wait'; reason: string } | { kind: 'nudge'; benefit: number; reason: string };
+
+export function decideNudge(input: NudgeInput): NudgeDecision {
+  const i = input.interruption;
+  const hold = (reason: string): NudgeDecision => ({ kind: 'wait', reason });
+  if (input.paused) return hold('paused on this site');
+  if (!input.coachOn) return hold('focus coach switched off for this session');
+  if (!input.drift.drifting) return hold('reading looks on track');
+  if (i.typing) return hold('you are typing');
+  if (i.ownUiShowing) return hold('AdaptLens is already showing something');
+  if (i.actionsThisPage >= MAX_NUDGES_PER_SESSION) return hold(`limit of ${MAX_NUDGES_PER_SESSION} nudges this session reached`);
+  const cooldown = i.lastWasRejected ? COOLDOWN_AFTER_NO_MS : COOLDOWN_MS;
+  if (i.msSinceLastAction < cooldown) return hold(`cooling down (${Math.ceil((cooldown - i.msSinceLastAction) / 1000)} s left)`);
+  const benefit = input.drift.score * input.welcome;
+  const cost = interruptionCost(i);
+  const bar = SUGGEST_AT + COST_WEIGHT * cost;
+  const numbers = `benefit ${benefit.toFixed(2)}, cost ${cost.toFixed(2)}`;
+  if (benefit >= bar) return { kind: 'nudge', benefit, reason: `${numbers} ≥ nudge bar ${bar.toFixed(2)}` };
+  return hold(`${numbers} below nudge bar ${bar.toFixed(2)}`);
+}

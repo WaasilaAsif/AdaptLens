@@ -137,6 +137,8 @@ python train.py data/*.json   # writes weights.json + prints accuracy
 | **A Hard-parts map** | Done (19 Dec) | Marks at the right edge where the page gets hard (sentence length, word length, packing, page difficulty); click or Enter jumps there; the reason on hover; read parts turn grey; listed in the feature panel; a hard part just ahead can lead to a suggestion (never an automatic change). Known issues: English-only scoring; on edge-to-edge text the marks cover a few pixels. |
 | **B Explain this** | Done (19 Dec) | Select text → **Explain** (or Alt+Shift+E, also in reader view): a card next to it with a WordNet 3.1 definition at once, and "Explain more" from Gemini Nano running on this device, streamed, at a depth (Simple / Normal / Detailed) learned per kind of site. Read aloud, Copy, follow-up questions, Save as note. Credits and licence in the dashboard's About. Known issues: English only; brand-new words and names are not in the 82,000-word list; a cold model takes about 10 s. |
 | **C Requests in your own words** | Done (19 Dec) | **Alt+Shift+K** opens a command box: type what you need ("this is too cluttered", "make the text bigger", "read this to me") or an action's name. An on-device intent classifier (TF-IDF + logistic regression, trained in `ml/train_intents.py`) maps the words to one of 9 requests; adaptations go through the same bandit and controller as everything else, and the bandit learns per request which adaptation this reader keeps (for "too cluttered": focus mode or reader view). When unsure it asks "Did you mean…?" and keeps the reader's pick as a new labelled example on the device. Known issues: English only so far (153 seed phrases, cross-validated accuracy 0.68); Urdu and Farsi phrases to be added by the team. |
+| **Themes** | Done (19 Dec) | AdaptLens's own look is the reader's choice: Ink & Teal (default), Reading Room or Ink Blue, each light (default), dark or matching the system. Dashboard → Appearance, or onboarding. Every colour is derived from three base colours per theme and contrast-checked in a unit test. |
+| **E Study sessions** | Done (19 Dec) | "Start studying" (toolbar button or command box) opens a short to-do list bottom-right: one task per line, with an optional time ("Read chapter 3, 25 min"). Start a task and its timer runs in the focus timer card with focus mode on; Done checks it off and offers the next task. A focus coach turns signals AdaptLens already measures (coming back after being away, tab switches, idle time, no progress down the page) into a drift score; when the reader drifts, the initiative controller decides whether to nudge ("Lost the thread? You were on 'Read chapter 3'.", with Back to it); "Not now" counts as undo and the coach backs off. Long pages offer "Continue where you left off", with or without a session. Known issues: the drift weights are reasoned, not fitted. Session summary, notes export and an insights page are future work. |
 | **M9 Audit dashboard** | Planned | axe-core WCAG audit per site, accessibility score, flagged issues grouped per site, exportable report |
 | **M10 On-device AI** | Planned | Text simplification shown beside the original, generated alt text for unlabelled images (marked auto-generated) |
 | **M11 Captions** | Stretch | Live captions for uncaptioned video |
@@ -182,9 +184,18 @@ The user study (no extension vs static settings vs AdaptLens; reading time, comp
 - Permissions: `storage`, `activeTab`, `scripting`. Content scripts run on `<all_urls>` only after onboarding consent.
 - Users can view, reset, export and delete everything the model has learned from the dashboard.
 - Highlights and notes (M8) are the one place a page address and page words are stored: that is needed to show a highlight again. They stay on the device and can be deleted one by one or all at once.
+- Study sessions (E) keep the to-do list (task text, time, done) and the reader's place on long pages under a hash of the address (not the address) plus the first words of the paragraph, for 30 days; the dashboard can forget them all.
 
 ---
 
 ## Use of AI tools
 
 Claude Code was used as a coding assistant under the team's direction. All changes were reviewed, tested and committed by the team.
+
+---
+
+## Future work
+
+- **Study sessions (E):** a summary card at the end of a session (time focused, drift moments, highlights
+  made) with "Export highlights as notes" as Markdown; an insights page with charts over sessions; session
+  and break lengths learned from when this reader's focus drops. Dropped from the demo scope on 19 Dec.

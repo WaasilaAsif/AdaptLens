@@ -2,6 +2,7 @@
 // runs it, so the box doubles as a command palette; free text goes to the
 // intent classifier (intelligence/intents.ts). Pure data, no DOM.
 import type { IntentName, InterventionId } from '../../shared/types';
+import type { CommandAction } from '../../intelligence/intents';
 import type { FlagId } from '../../shared/flags';
 
 export interface Command {
@@ -10,7 +11,8 @@ export interface Command {
   label: string;
   /** One line on what it does. */
   what: string;
-  intent: IntentName;
+  /** The request it stands for; 'study' is only run by name (the classifier has no phrases for it yet). */
+  intent: CommandAction;
   /** For actions that are one adaptation: which one (the bandit is skipped). */
   adaptation?: InterventionId;
   /** Shown only while this feature is switched on. */
@@ -26,6 +28,7 @@ export const COMMANDS: readonly Command[] = [
   { id: 'migraine', label: 'Migraine-friendly mode', what: 'Calmer, dimmer colours, no motion', intent: 'too-bright', adaptation: 'migraine', flag: 'migraine' },
   { id: 'read-aloud', label: 'Read aloud', what: 'Read the selected text, or the article', intent: 'read-aloud', flag: 'read-aloud' },
   { id: 'explain', label: 'Explain', what: 'Explain the selected text', intent: 'explain', flag: 'explain' },
+  { id: 'study', label: 'Start studying', what: 'A to-do list with a timer for each task, focus mode and a gentle coach', intent: 'study', flag: 'study' },
   { id: 'undo', label: 'Undo last change', what: 'Switch off what AdaptLens just turned on', intent: 'undo' },
   { id: 'restore', label: 'Restore this page', what: 'Switch everything off on this page', intent: 'restore' },
 ];

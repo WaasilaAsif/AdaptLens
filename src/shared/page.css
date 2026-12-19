@@ -438,10 +438,12 @@ ol.activity > li {
 .page-group { margin-top: 20px; }
 .page-group h3 { font-size: 1rem; margin-bottom: 4px; }
 .highlight-text { display: grid; gap: 4px; }
-.highlight-text mark { color: var(--ink); padding: 1px 3px; border-radius: 3px; background: rgb(255 214 0 / 0.45); }
-.highlight-text mark[data-colour='green'] { background: rgb(80 200 120 / 0.4); }
-.highlight-text mark[data-colour='blue'] { background: rgb(90 160 255 / 0.4); }
-.highlight-text mark[data-colour='pink'] { background: rgb(255 120 180 / 0.4); }
+/* The reader's own highlight colours (not the theme), as they look on a white page,
+   with dark text, so they read the same in light and dark mode. */
+.highlight-text mark { color: var(--mark-ink); padding: 1px 3px; border-radius: 3px; background: #FFED8C; } /* fixed-colour */
+.highlight-text mark[data-colour='green'] { background: #B9E9C9; } /* fixed-colour */
+.highlight-text mark[data-colour='blue'] { background: #BDD9FF; } /* fixed-colour */
+.highlight-text mark[data-colour='pink'] { background: #FFC9E1; } /* fixed-colour */
 .highlight-text .note { padding-left: 10px; border-left: 3px solid var(--lens); font-size: 0.92rem; }
 
 .confirm {
@@ -517,3 +519,8 @@ ol.activity > li {
 .swatch-text { font-weight: 700; white-space: nowrap; }
 .swatch-muted { font-weight: 400; }
 .swatch-button { padding: 1px 6px; border-radius: 4px; font-weight: 700; font-size: 0.78rem; }
+
+/* ---------- study session (popup) ---------- */
+.study-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.study-list { margin: 0 0 10px; padding-left: 1.2em; }
+.study-list li.done { text-decoration: line-through; color: var(--muted); }

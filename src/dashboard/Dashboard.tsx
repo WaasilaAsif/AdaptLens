@@ -4,7 +4,7 @@ import { FLAG_ISSUE_TEXT, INTERVENTION_LABELS, PROFILE_PRESETS, type ProfilePres
 import { getAnnotations, getFlags, onAnnotationsChanged, onFlagsChanged, setFlags, updateAnnotations } from '../shared/storage';
 import { isTimeout, TIMEOUTS, withTimeout } from '../shared/async';
 import { ALL_ON, DEMO_PROFILE, FEATURE_STATUS, FLAG_IDS, FLAG_TEXT, type FeatureFlags } from '../shared/flags';
-import type { Annotations, PageHighlight } from '../shared/types';
+import type { Annotations, PageHighlight, StudyMemory } from '../shared/types';
 import {
   clearAll,
   clearLabels,
@@ -12,8 +12,12 @@ import {
   getActivity,
   getLabels,
   getSettings,
+  getStudy,
   getUserModel,
   MAX_ACTIVITY,
+  onStudyChanged,
+  POSITION_DAYS,
+  updateStudy,
   onActivityChanged,
   onLabelsChanged,
   onSettingsChanged,
@@ -106,6 +110,7 @@ export function Dashboard() {
       {settings && <PausedSites sites={settings.pausedSites} />}
       <ActivityLog />
       <Highlights />
+      <StudySessions />
       <Flags />
       <LabelledData />
       <OnDeviceAi />
@@ -225,6 +230,7 @@ const DASHBOARD_SECTIONS: [string, string][] = [
   ['paused-heading', 'Paused sites'],
   ['activity-heading', 'What it did and why'],
   ['highlights-heading', 'Highlights and notes'],
+  ['study-heading', 'Study sessions'],
   ['flags-heading', 'Flagged problems'],
   ['labels-heading', 'Labelled data'],
   ['ai-heading', 'On-device AI'],
@@ -511,6 +517,69 @@ function Highlights() {
           </ul>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Study sessions (feature E): the to-do list and remembered reading positions. */
+function StudySessions() {
+  const [study, setStudy] = useState<StudyMemory | null>(null);
+  useEffect(() => {
+    void getStudy().then(setStudy);
+    return onStudyChanged(setStudy);
+  }, []);
+  if (study === null) return null;
+  const open = study.tasks.filter((task) => !task.done);
+  const done = study.tasks.length - open.length;
+  return (
+    <section aria-labelledby="study-heading" data-testid="study-sessions">
+      <h2 id="study-heading">Study sessions</h2>
+      <p className="muted">
+        Start one from the toolbar button or the command box ("Start studying"): a short to-do list, a timer for each
+        task in focus mode, and a gentle nudge if you drift. Unfinished tasks stay for next time.
+      </p>
+      <h3>Tasks</h3>
+      {study.tasks.length === 0 ? (
+        <p data-testid="study-empty">No tasks yet.</p>
+      ) : (
+        <>
+          <ul className="study-list" aria-label="Tasks" data-testid="study-task-list">
+            {study.tasks.map((task) => (
+              <li key={task.id} className={task.done ? 'done' : ''}>
+                <span className="sr-only">{task.done ? 'Done: ' : 'To do: '}</span>
+                {task.text}
+                {task.minutes !== null && <span className="muted">, {task.minutes} min</span>}
+              </li>
+            ))}
+          </ul>
+          {done > 0 && (
+            <button
+              type="button"
+              className="secondary"
+              data-testid="clear-done-tasks"
+              onClick={() => void updateStudy((current) => ({ ...current, tasks: current.tasks.filter((task) => !task.done) }))}
+            >
+              Clear {done} finished {done === 1 ? 'task' : 'tasks'}
+            </button>
+          )}
+        </>
+      )}
+      <h3>Reading positions</h3>
+      <p className="muted" data-testid="study-positions">
+        {study.positions.length === 0
+          ? 'None yet.'
+          : `Your place on ${study.positions.length} long ${study.positions.length === 1 ? 'page' : 'pages'}, for "Continue where you left off". Stored under a scrambled form of the page address, with the first words of the paragraph; forgotten after ${POSITION_DAYS} days.`}
+      </p>
+      {study.positions.length > 0 && (
+        <button
+          type="button"
+          className="secondary"
+          data-testid="forget-positions"
+          onClick={() => void updateStudy((current) => ({ ...current, positions: [] }))}
+        >
+          Forget reading positions
+        </button>
+      )}
     </section>
   );
 }

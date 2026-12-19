@@ -66,6 +66,59 @@ export interface StorageShape {
   featureFlags: FeatureFlags;
   /** Command box: recent actions and phrases confirmed with "Did you mean…?" (feature C). */
   commands: CommandMemory;
+  /** Study sessions: the running session, the to-do list, reading positions, nudge learning (feature E). */
+  study: StudyMemory;
+}
+
+// ---------------------------------------------------------------------------
+// Study mode (feature E). Kept on this device; reading positions hold a hash of
+// the page address (not the address) and a few words to find the place again.
+
+/** One line of the session's to-do list. */
+export interface StudyTask {
+  id: string;
+  /** e.g. "Read chapter 3". */
+  text: string;
+  /** Its timer in minutes, or null for the default length. */
+  minutes: number | null;
+  done: boolean;
+  /** ms since 1970. */
+  createdAt: number;
+}
+
+/** A study session in progress. Times are ms since 1970. */
+export interface StudySession {
+  id: string;
+  startedAt: number;
+  /** Hash of the page the session was started on: the focus coach watches that tab. */
+  page: string;
+  /** The task whose timer runs now, or null between tasks. */
+  taskId: string | null;
+  /** When the running task's timer ends (0 between tasks). */
+  taskEndsAt: number;
+  driftMoments: number;
+  nudges: number;
+}
+
+/** Where the reader was on a long page: found again with the M8 text-quote anchor. */
+export interface ReadingPosition {
+  /** Hash of origin + path + query. */
+  page: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  /** How far down the page, 0–1. */
+  progress: number;
+  at: number;
+}
+
+export interface StudyMemory {
+  active: StudySession | null;
+  /** The to-do list: unfinished tasks stay for next time. */
+  tasks: StudyTask[];
+  positions: ReadingPosition[];
+  /** "Back to it" (kept) and "Not now" (undone) on the focus coach's nudge. */
+  nudge: { kept: number; undone: number };
 }
 
 // ---------------------------------------------------------------------------
