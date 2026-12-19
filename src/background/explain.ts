@@ -9,8 +9,8 @@
 //    disconnects the port, which aborts the model at once.
 //
 // Nothing here uses the network: the model runs inside Chrome on this device.
-import { isLetterFile, lookUp, type Definition, type LetterFile } from '../features/explain/dictionary';
-import { buildPrompt } from '../features/explain/text';
+import { isLetterFile, LetterCache, lookUp, type Definition, type LetterFile } from '../features/explain/dictionary';
+import { buildPrompt, capAnswer, WORD_CAP } from '../features/explain/text';
 import { checkOnDeviceAi, ENGLISH, languageModel, type AiStatus } from '../shared/on-device-ai';
 import type { ExplainReply, ExplainRequest } from '../features/explain/protocol';
 export { EXPLAIN_PORT, isExplainRequest } from '../features/explain/protocol';
@@ -18,19 +18,17 @@ export { EXPLAIN_PORT, isExplainRequest } from '../features/explain/protocol';
 
 // --- dictionary ---------------------------------------------------------------
 
-const letters = new Map<string, Promise<LetterFile | null>>();
+/** Letter files kept in memory: at most 6 (a few MB at worst), least recently used dropped first. */
+const letters = new LetterCache<Promise<LetterFile | null>>(6);
 
 function loadLetter(letter: string): Promise<LetterFile | null> {
   if (!/^[a-z]$/.test(letter)) return Promise.resolve(null);
-  let file = letters.get(letter);
-  if (!file) {
-    file = fetch(chrome.runtime.getURL(`wordnet/${letter}.json`))
+  return letters.get(letter, () =>
+    fetch(chrome.runtime.getURL(`wordnet/${letter}.json`))
       .then((response) => (response.ok ? response.json() : null))
       .then((data: unknown) => (isLetterFile(data) ? data : null))
-      .catch(() => null);
-    letters.set(letter, file);
-  }
-  return file;
+      .catch(() => null),
+  );
 }
 
 export function defineWord(text: string): Promise<Definition | null> {
@@ -175,8 +173,25 @@ export async function streamAnswer(port: chrome.runtime.Port, request: ExplainRe
     const turns = turnText(request);
     // Earlier turns of a follow-up are replayed as context, the last one is answered.
     const input = turns.join('\n\n');
-    for await (const chunk of session.promptStreaming(input, { signal: abort.signal }) as unknown as AsyncIterable<string>) {
-      send({ type: 'chunk', text: chunk });
+    // Stop at the depth's word cap: the card gets the answer up to there, and
+    // the model is stopped (cheaper and quicker than letting it run on).
+    const cap = WORD_CAP[request.depth];
+    const stopModel = new AbortController();
+    abort.signal.addEventListener('abort', () => stopModel.abort());
+    let sent = '';
+    try {
+      for await (const chunk of session.promptStreaming(input, { signal: stopModel.signal }) as unknown as AsyncIterable<string>) {
+        const capped = capAnswer(sent + chunk, cap, sent.length);
+        const delta = capped.text.slice(sent.length);
+        if (delta !== '') send({ type: 'chunk', text: delta });
+        sent = capped.text;
+        if (capped.stop) {
+          stopModel.abort();
+          break;
+        }
+      }
+    } catch (error) {
+      if (!stopModel.signal.aborted || abort.signal.aborted) throw error;
     }
     send({ type: 'done' });
   } catch (error) {

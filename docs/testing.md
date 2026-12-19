@@ -29,6 +29,8 @@ write a short note under the table, e.g. `5.3 F: badge stayed blue`.
 | **Hover** | Rest the mouse pointer on something without clicking. |
 | **Explain card** | The small box that opens right under (or above) the text you selected when you press **Explain** or **Alt+Shift+E** (feature B). |
 | **Gemini Nano** | The AI model built into Chrome. It runs on your laptop; AdaptLens's "Explain more" uses it. |
+| **Command box** | The "Ask AdaptLens" box that **Alt+Shift+K** opens in the middle of the page (feature C). You type what you need in your own words, or the name of an action. |
+| **↓ / ↑** | The down and up arrow keys. |
 | **Console check** | F12 → Console, paste `document.querySelector('[data-adaptlens-style], adaptlens-ui')` → Enter. `null` means AdaptLens left nothing on the page. |
 
 Times: the whole script takes about **2.5–3 hours**. Phases 1–5 ≈ 60 min,
@@ -753,14 +755,16 @@ the model in the background).
 |---|---|---|---|---|
 | B.1 | Double-click the word **sedimentation** (paragraph 1). | The toolbar shows **Highlight, Add note, Read aloud, Explain**. | [ ] | [ ] |
 | B.2 | Click **Explain**. | The toolbar goes; the Explain card opens right under the word, at once. It shows **sedimentation** *noun*, a one-line meaning and "Definition from WordNet 3.1." Below: **Depth** (Simple / Normal / Detailed) and **Explain more**. | [ ] | [ ] |
-| B.3 | Click **Explain more**. | Grey lines appear for a moment, then the explanation writes itself in, word by word, within about a second, and finishes in about 6 seconds. Under it: "AI-generated, may be wrong." and **Read aloud**, **Copy**, **Save as note**, and a box **Ask a follow-up question**. | [ ] | [ ] |
-| B.4 | Click **Simple**. | A new, shorter, plainer explanation is written in its place. | [ ] | [ ] |
+| B.3 | Click **Explain more**. | A small violet lens appears with "Reading the paragraph…"; its ring draws itself round while it works. Within about a second the line says "Writing…" and the explanation writes itself in above it, word by word. When it is finished the lens and the line go. Under it: "AI-generated, may be wrong." and **Read aloud**, **Copy**, **Save as note**, and a box **Ask a follow-up question**. | [ ] | [ ] |
+| B.4 | Click **Simple**. | A new, shorter, plainer explanation is written in its place: at most 2 short sentences (40 words). **Normal** is about 80 words, **Detailed** about 160; none goes past its limit. | [ ] | [ ] |
+| B.4a | Double-click **filtration**, then **pathogen**, then **cognition**, each time press **Alt+Shift+E**. | Each one shows a definition from WordNet (all 82,000 words are now included). | [ ] | [ ] |
+| B.4b | Windows Settings → Accessibility → Visual effects → **Animation effects off**. Open the card on a sentence. Turn animation effects back on. | No moving lens: only the line "Reading the paragraph…" then "Writing…". | [ ] | [ ] |
 | B.5 | Click **Read aloud**. | The explanation is read out; the read-aloud card appears bottom-right. Press **Esc** twice (stop reading, close the card). | [ ] | [ ] |
 | B.6 | Select the whole first sentence of paragraph 2 with the mouse, click **Explain**. | No definition (it is a sentence); the explanation starts by itself. | [ ] | [ ] |
 | B.7 | In **Ask a follow-up question** type `why does that matter?` and press **Enter**. | Your question appears in bold under the explanation, and the answer is written in below it. | [ ] | [ ] |
 | B.8 | Click **Save as note**, then **Close**. Open the dashboard → Highlights and notes. | The button said "Saved as note". The sentence is highlighted blue on the page; the dashboard lists it with a note starting "Explained by Gemini Nano (AI-generated, may be wrong)". | [ ] | [ ] |
 | B.9 | Keyboard only: select a word with **Shift+arrow keys** (click at the start of a word first), press **Alt+Shift+E**. | The card opens and has a violet focus ring. **Tab** goes to Close, then the depth (arrow keys change it), then the buttons. **Esc** closes the card and the word is still selected. | [ ] | [ ] |
-| B.10 | Popup → Reader view **On**. Select a word inside reader view, press **Alt+Shift+E**. | The card opens on top of reader view. **Esc** closes only the card; reader view stays. Close reader view. | [ ] | [ ] |
+| B.10 | Popup → Reader view **On**. Select a word inside reader view, press **Alt+Shift+E**, then **Explain more**. | The card opens on top of reader view. Under the answer, **Save as note** is greyed out with "Notes can only be saved on the page itself." Pressing it does nothing. **Esc** closes only the card; reader view stays. Close reader view. | [ ] | [ ] |
 | B.11 | Press **Alt+Shift+E** with nothing selected. | One line bottom-right: "Select a word or a passage first, then press Explain." | [ ] | [ ] |
 | B.12 | Open the card on a word, then press **Alt+Shift+Z**. | The card closes with everything else. | [ ] | [ ] |
 | B.13 | Dashboard `#developer` → untick **Explain this**. Select a word. | No **Explain** button; Alt+Shift+E does nothing. Tick it again. | [ ] | [ ] |
@@ -772,7 +776,34 @@ Chrome:
 
 | # | Do this | Expected | W | F |
 |---|---|---|---|---|
-| B.16 | Restart Chrome. Open the dense article and **at once** (within 2 s) select a sentence and press **Alt+Shift+E**. | The card says "Loading Gemini Nano on this device (first use after a while)…" for up to about 10 seconds, then the explanation comes. No error. Write the time you counted in the notes. | [ ] | [ ] |
+| B.16 | Restart Chrome. Open the dense article and **at once** (within 2 s) select a sentence and press **Alt+Shift+E**. | The lens turns with "Loading on-device model…" for up to about 10–15 seconds, then "Reading the paragraph…", then the explanation comes. No error. Write the time you counted in the notes. | [ ] | [ ] |
+
+---
+
+## Phase C — Requests in your own words (feature C) — 10 min
+
+Same setup. Open the **cluttered** sample, click once in the page.
+
+| # | Do this | Expected | W | F |
+|---|---|---|---|---|
+| C.1 | Press **Alt+Shift+K**. | A box "Ask AdaptLens" opens in the middle, with the cursor in it, and a list of 10 actions under it. | [ ] | [ ] |
+| C.2 | Press **↓** three times, then **↑** once. Press **Tab**. | A violet outline moves through the list; the cursor stays in the box. Tab does not leave the box. | [ ] | [ ] |
+| C.3 | Type `this is too cluttered`, press **Enter**. | The box closes. Focus mode or reader view comes on; the corner card says "… is on for this tab, because you asked: "this is too cluttered"." | [ ] | [ ] |
+| C.4 | Click **Undo** on that card. | The page is back as it was. | [ ] | [ ] |
+| C.5 | Alt+Shift+K, type `reader view` (exact name), Enter. Then Alt+Shift+K again. | Reader view opens. The list now starts with **Recently used: Reader view**. | [ ] | [ ] |
+| C.6 | Type `undo that`, Enter. | Reader view closes; a line says "Undid reader view." | [ ] | [ ] |
+| C.7 | Alt+Shift+K, type `hmm`, Enter. | "Did you mean…?" with three guesses and "None of these"; the first is outlined. | [ ] | [ ] |
+| C.8 | Press **↓** to "Calmer, dimmer colours", Enter. Dashboard → Export all my data, open the file. | Migraine-friendly mode comes on. The file's `commands.examples` has `"text": "hmm", "intent": "too-bright"`. Popup → Restore this page. | [ ] | [ ] |
+| C.9 | Select a sentence, Alt+Shift+K, type `read this to me`, Enter. | That sentence is read aloud. Esc stops it. | [ ] | [ ] |
+| C.10 | Double-click a word, Alt+Shift+K, type `explain this`, Enter. | The Explain card opens on that word. | [ ] | [ ] |
+| C.11 | Alt+Shift+K, type `make the text bigger`, Enter; then Alt+Shift+K, `restore the page`, Enter. | Low-vision mode comes on, then everything goes off with "Page restored. Every adaptation is off." | [ ] | [ ] |
+| C.12 | Alt+Shift+K, then **Esc**. Alt+Shift+K, then click outside the box. | Both times the box closes and the page is unchanged. | [ ] | [ ] |
+| C.13 | Dashboard `#developer` → untick **Command box**. Press Alt+Shift+K on the page. | Nothing opens. Tick it again. | [ ] | [ ] |
+| C.14 | Narrator on. Alt+Shift+K, press ↓ twice. Narrator off. | Narrator says "Ask AdaptLens, combo box" and reads each highlighted action. | [ ] | [ ] |
+
+**Phrases to try** (write any that go wrong in the notes, with what happened):
+`too much going on`, `I keep losing my place`, `the words are too small`,
+`it's too bright`, `make it easier to read`, `go back`.
 
 ---
 
@@ -797,9 +828,10 @@ python ml/train.py --selftest
 | # | Expected | W | F |
 |---|---|---|---|
 | 15.1 | Typecheck: no output. | [ ] | [ ] |
-| 15.2 | Unit tests: 293 passed. | [ ] | [ ] |
-| 15.3 | E2E: 75 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
+| 15.2 | Unit tests: 324 passed. | [ ] | [ ] |
+| 15.3 | E2E: 83 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
+| 15.5 | `python ml/train_intents.py --selftest` (needs scikit-learn, `pip install -r ml/requirements.txt`): "selftest passed". | [ ] | [ ] |
 
 What they cover:
 - `npm test` (Vitest + jsdom): storage, messages, every adaptation's
@@ -824,6 +856,10 @@ What they cover:
   the controller's "hard part ahead" rules (suggest only, never apply); E2E marks → scroll, keyboard, long page
   under 30 ms with no long task, "read", the panel list, no rail without hard parts, flag off, Restore, and an
   early suggestion with its reason.
+- Feature C: the intent classifier against scikit-learn's numbers, requests through the bandit (prior, learning per
+  request, blocked, already on) and the controller (any level, paused), the action list, storage sanitising; E2E
+  combobox keyboard, type → intent → adaptation → Undo learned, exact action and recent first, "undo", "Did you
+  mean…?" stored, "None of these", restore, explain via the box, flag off.
 - `npm run check:sites` (phase 14E): 13 real sites; writes
   `docs/breakage-report.md`. Not part of `test:e2e` (needs the internet).
 - Every E2E test fails on any `chrome-extension://` or `AdaptLens:` error.

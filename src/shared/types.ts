@@ -59,6 +59,8 @@ export interface StorageShape {
   readAloud: ReadAloudSettings;
   /** Feature switches for the demo phase (see shared/flags.ts). */
   featureFlags: FeatureFlags;
+  /** Command box: recent actions and phrases confirmed with "Did you mean…?" (feature C). */
+  commands: CommandMemory;
 }
 
 // ---------------------------------------------------------------------------
@@ -118,6 +120,7 @@ export type ActivityKind =
   | 'suggested' // offered with the suggestion card
   | 'applied' // switched on by itself (automatic level)
   | 'accepted' // the user clicked "Turn on" on a suggestion
+  | 'requested' // the user asked for it in the command box (feature C)
   | 'dismissed' // "Not now" / Escape
   | 'undone' // Undo, or switched off within a minute
   | 'kept' // still on a minute later
@@ -182,6 +185,53 @@ export interface StoredUserModel {
    * from, per kind of site. Optional so older stored models stay valid.
    */
   explainDepth?: Partial<Record<SiteCategory, Partial<Record<ExplainDepth, PreferenceCounts>>>>;
+  /**
+   * Typed requests (feature C): for a request like "too cluttered", which
+   * adaptation this user kept or undid. Optional, present once learned.
+   */
+  intentPrefs?: Partial<Record<IntentName, Partial<Record<InterventionId, PreferenceCounts>>>>;
+}
+
+/** What a typed request asks for (feature C). The classifier is in intelligence/intents.ts. */
+export type IntentName =
+  | 'declutter'
+  | 'focus'
+  | 'bigger-text'
+  | 'easier-reading'
+  | 'too-bright'
+  | 'read-aloud'
+  | 'explain'
+  | 'undo'
+  | 'restore';
+
+export const INTENT_NAMES: readonly IntentName[] = [
+  'declutter',
+  'focus',
+  'bigger-text',
+  'easier-reading',
+  'too-bright',
+  'read-aloud',
+  'explain',
+  'undo',
+  'restore',
+];
+
+/**
+ * A phrase the user typed and then confirmed with "Did you mean…?": a new
+ * labelled example for training (ml/train_intents.py reads the export).
+ */
+export interface IntentExample {
+  text: string;
+  intent: IntentName;
+  /** ISO date-time. */
+  at: string;
+}
+
+/** The command box's memory (feature C): recently used actions and confirmed examples. */
+export interface CommandMemory {
+  /** Command ids, most recent first. */
+  recent: string[];
+  examples: IntentExample[];
 }
 
 /**

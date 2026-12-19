@@ -81,6 +81,13 @@ export function appliedText(id: InterventionId, because: string): string {
   return `AdaptLens turned on ${name} on this tab because ${because}.`;
 }
 
+/** The toast after a typed request (feature C). Quotes what the user typed, so the link is visible. */
+export function requestedText(id: InterventionId, said: string): string {
+  const name = ADAPTATION_NAMES[id];
+  const quoted = said.length > 60 ? `${said.slice(0, 57)}…` : said;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} is on for this tab, because you asked: "${quoted}".`;
+}
+
 export function acceptedText(id: InterventionId): string {
   const name = ADAPTATION_NAMES[id];
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} is on for this tab. You can undo it here or from the AdaptLens toolbar button.`;

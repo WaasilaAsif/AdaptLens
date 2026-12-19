@@ -395,6 +395,7 @@ const ACTIVITY_TEXT: Record<ActivityKind, string> = {
   suggested: 'Suggested',
   applied: 'Turned on by itself',
   accepted: 'You turned on',
+  requested: 'You asked for',
   dismissed: 'You said "Not now" to',
   undone: 'You undid',
   kept: 'You kept',
@@ -643,11 +644,12 @@ function YourData() {
       <ul className="muted">
         <li>
           <strong>Export</strong> saves everything AdaptLens keeps (settings, reading needs, what it learned, the
-          activity log, labelled answers) as one JSON file.
+          activity log, labelled answers, recent actions and the phrases you confirmed in the command box) as one JSON
+          file.
         </li>
         <li>
-          <strong>Reset what AdaptLens learned</strong> forgets kept/undone counts, blocks, remembered choices and the
-          activity log. Your reading needs and settings stay.
+          <strong>Reset what AdaptLens learned</strong> forgets kept/undone counts (including what each typed request
+          should do), blocks, remembered choices and the activity log. Your reading needs and settings stay.
         </li>
         <li>
           <strong>Delete everything</strong> removes all AdaptLens data from this device and switches it off on every

@@ -15,6 +15,7 @@ import {
 } from '../shared/storage';
 import { flagOn, setCurrentFlags, type FeatureFlags } from '../shared/flags';
 import { INTERVENTION_IDS, isPerTab, type InterventionId, type InterventionState, type Settings } from '../shared/types';
+import { INITIAL_STATE } from '../intelligence/user-model';
 import { onInterventionsChanged } from './interventions/contract';
 import { startObserver, stopObserver } from './interventions/observer';
 import {
@@ -30,7 +31,19 @@ import { reportBadge } from './ui/badge';
 import { CALM_FAILURE, extensionAlive, failSafe, failureHooks, guarded, isAdaptableDocument, reportError, safely } from './guard';
 import { hideNotice, showNotice } from './ui/notice';
 import { cancelFlagging } from '../features/annotations/flagger';
-import { engineStandDown, lastEngineChange, noteSwitchedOff, noteSuggestionsOff, lastEngineDecision, onEnginePrediction, setAutomationLevel, startEngine, stopEngine } from './engine';
+import {
+  engineStandDown,
+  lastEngineChange,
+  noteSwitchedOff,
+  noteSuggestionsOff,
+  lastEngineDecision,
+  onEnginePrediction,
+  onEngineRequest,
+  setAutomationLevel,
+  startEngine,
+  stopEngine,
+  undoLastChange,
+} from './engine';
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugHardParts, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
@@ -48,6 +61,11 @@ import {
   type HardPartsOptions,
 } from '../features/hard-parts';
 import { applyExplainFlag, closeExplain, explainSelection, startExplain, stopExplain } from '../features/explain';
+import { applyCommandsFlag, closeCommandBox, openCommandBox, startCommands, stopCommands } from '../features/commands';
+import type { RunResult } from '../features/commands/box';
+import type { Intent } from '../intelligence/intents';
+import { readElement, readRange, selectedRange } from '../features/read-aloud';
+import { ADAPTATION_NAMES } from '../intelligence/explain';
 import { annotationCounts, applyAnnotationFlags, clearAnnotationsFromPage, flagProblem, setSelectionToolbar, startAnnotations, stopAnnotations } from '../features/annotations';
 
 let started = false;
@@ -65,6 +83,56 @@ const HARD_PARTS: HardPartsOptions = { pageDifficulty: () => currentPrediction()
 function explainSituation() {
   const prediction = currentPrediction();
   return { category: prediction?.category.category ?? 'other', bucket: prediction?.struggle.bucket ?? 'ok' } as const;
+}
+
+/**
+ * A request from the command box (feature C), typed or picked. Adaptations go
+ * through the engine and the controller like any other change (with an Undo
+ * toast the bandit learns from); the other actions call the feature directly.
+ */
+async function runIntent(intent: Intent, said: string): Promise<RunResult> {
+  if (!running) return { ok: false, message: 'AdaptLens is not running on this page.' };
+  switch (intent.action) {
+    case 'declutter':
+    case 'focus':
+    case 'bigger-text':
+    case 'easier-reading':
+    case 'too-bright': {
+      const prediction = currentPrediction();
+      const struggle = prediction?.struggle ?? INITIAL_STATE;
+      const only = intent.params?.adaptation as InterventionId | undefined;
+      const result = onEngineRequest(intent.action, said, { category: prediction?.category.category ?? 'other', struggle }, only);
+      if (result.ok) return { ok: true };
+      if (result.reason === 'That is already on here.') {
+        const name = only ? ADAPTATION_NAMES[only] : 'What you asked for';
+        return { ok: false, message: `${name.charAt(0).toUpperCase()}${name.slice(1)} is already on here.` };
+      }
+      return { ok: false, message: result.reason };
+    }
+    case 'read-aloud': {
+      if (!flagOn('read-aloud')) return { ok: false, message: 'Read aloud is switched off.' };
+      const range = selectedRange();
+      if (range) return { ok: await readRange(range) };
+      // Nothing selected: read the article (or the page's main text).
+      const main = document.querySelector('article, main, [role="main"]') ?? document.body;
+      return { ok: await readElement(main) };
+    }
+    case 'explain': {
+      if (selectedRange() === null) return { ok: false, message: 'Select a word or a passage first, then ask again.' };
+      return { ok: (await explainSelection()) === true };
+    }
+    case 'undo': {
+      const id = undoLastChange();
+      if (id === null) return { ok: false, message: 'Nothing to undo: AdaptLens has not changed this page.' };
+      afterInterventionsChanged();
+      showNotice(`Undid ${ADAPTATION_NAMES[id]}.`);
+      return { ok: true };
+    }
+    case 'restore':
+      restorePage();
+      showNotice('Page restored. Every adaptation is off.');
+      return { ok: true };
+  }
 }
 
 /** Keeps the feature panel's "Hard parts" list in step with the marks. */
@@ -94,6 +162,9 @@ function handleTabMessage(message: TabMessage): TabResponseFor[TabMessage['type'
       return { ...pageState(), ok: true };
     case 'EXPLAIN_SELECTION':
       if (running) void explainSelection();
+      return { ok: running };
+    case 'OPEN_COMMAND_BOX':
+      if (running) void openCommandBox();
       return { ok: running };
     case 'TOGGLE_INTERVENTION': {
       if (!running) {
@@ -129,6 +200,7 @@ function answer(message: TabMessage): TabResponseFor[TabMessage['type']] {
     case 'RESTORE_PAGE':
       return { ...pageState(), ok: false };
     case 'EXPLAIN_SELECTION':
+    case 'OPEN_COMMAND_BOX':
       return { ok: false };
     case 'PING_CONTENT':
       return { ok: true };
@@ -152,6 +224,7 @@ function restorePage(): void {
   safely('restore: close suggestion and toast', engineStandDown);
   safely('restore: close notes, toolbar and flag picker', clearAnnotationsFromPage);
   safely('restore: close the Explain card', closeExplain);
+  safely('restore: close the command box', closeCommandBox);
   safely('restore: close the feature panel', hideDebugPanel);
   safely('restore: close the labelling question', () => {
     stopLabelling();
@@ -239,6 +312,7 @@ async function activate(settings: Settings): Promise<void> {
   applyResearchSettings(settings);
   await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
   startExplain({ situation: explainSituation });
+  startCommands({ run: runIntent });
 }
 
 /** "Pause on this site": undo everything and stop watching. Nothing runs until unpaused. */
@@ -254,6 +328,7 @@ function deactivate(): void {
   safely('stopping annotations', stopAnnotations);
   safely('stopping the hard-parts map', stopHardParts);
   safely('stopping Explain', stopExplain);
+  safely('stopping the command box', stopCommands);
   undoAll();
   afterInterventionsChanged();
 }
@@ -301,6 +376,7 @@ function applyFlags(flags: FeatureFlags): void {
   applyAnnotationFlags();
   applyHardPartsFlag(HARD_PARTS, running);
   applyExplainFlag();
+  applyCommandsFlag();
   if (lastSettings) applyResearchSettings(lastSettings);
   // A switched-on adaptation that is saved for all tabs comes back.
   void getAdaptations().then((saved) => {
@@ -384,6 +460,7 @@ function shutDownOrphaned(): void {
   safely('stopping annotations', stopAnnotations);
   safely('stopping the hard-parts map', stopHardParts);
   safely('stopping Explain', stopExplain);
+  safely('stopping the command box', stopCommands);
   undoAll();
   safely('stopping the page observer', stopObserver);
   console.info('AdaptLens was updated or removed: this page has been restored. Reload it to use AdaptLens again.');

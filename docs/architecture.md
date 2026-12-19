@@ -86,9 +86,10 @@ messages are untrusted input.
 | `activity` | last 200 things AdaptLens did, hostname only | content engine |
 | `labels` | labelling-mode answers (features only, no text) | content label prompt |
 | `annotations` | highlights + notes (page address, words, context) and flagged problems (M8) | content (features/annotations), dashboard (delete) |
+| `commands` | command box: the last 5 actions used, and phrases confirmed with "Did you mean…?" (text, request, time; at most 300) (feature C) | content (features/commands) |
 
 Everything read back is sanitised (`sanitiseSettings`, `migrateUserModel`,
-`sanitiseAdaptations`, activity filter), so a corrupted or hand-edited value
+`sanitiseAdaptations`, `sanitiseCommands`, activity filter), so a corrupted or hand-edited value
 can never crash or freeze a tab.
 
 ---
@@ -114,6 +115,17 @@ with Undo, a 60-second keep timer starts. Not now / Escape → learned as
 **AdaptLens applies by itself** (only on "Make changes for me", only when the
 reader's own behaviour says "struggling", only for an adaptation this user
 has kept before, never reader view). Same toast, same learning.
+
+**The user types a request** (feature C, Alt+Shift+K). The command box
+loads (first time on a page) with the intent model. An action's exact name
+runs it; other text is classified on the device. Sure enough (≥ 0.5) → one
+`Intent` goes to `runIntent`; an adaptation request goes through the engine
+like a prediction does: the bandit picks among that request's adaptations
+(learned per request), the controller applies it (the user asked, so the
+automation level and cooldowns do not hold it back; a paused site does), and
+the same toast offers Undo, which is learned for that request. Unsure → "Did
+you mean…?" with the three likeliest requests; the pick runs and is stored as
+a labelled example.
 
 **The user pauses a site.** Every tab of that site undoes everything and
 stops sensing; the badge shows a grey "II".
@@ -184,7 +196,8 @@ starts.
 | `rules.ts` | Cold-start priors from traits; default profile; struggle threshold |
 | `user-model.ts` | Learned counts, blocks, options; smoothing and hysteresis of the state |
 | `site-category.ts` | news / docs / forum / other |
-| `bandit.ts` | Thompson sampling over Beta(kept, undone) |
+| `bandit.ts` | Thompson sampling over Beta(kept, undone); for typed requests, per request (`chooseForIntent`) |
+| `intents.ts` | Feature C: the intent classifier's inference (TF-IDF word + character n-grams, logistic regression), same numbers as `ml/train_intents.py` |
 | `controller.ts` | Mixed-initiative decision with reasons |
 | `explain.ts` | Plain-language "why" texts |
 
@@ -224,6 +237,7 @@ starts.
 | Path | Role |
 |---|---|
 | `ml/train.py`, `ml/weights.json` | Training script and the shipped weights |
+| `ml/train_intents.py`, `ml/intents/` | Feature C: phrases (`intents.csv`), training script, shipped intent model (`model.json`) |
 | `sample-pages/` | Local test pages (dense, cluttered, SPA, text, SVG) |
 | `scripts/serve-samples.mjs` | Serves the samples on localhost:5500 |
 | `tests/unit/` | Vitest (jsdom) |
@@ -232,6 +246,7 @@ starts.
 | `src/features/annotations/` | M8: anchoring, highlights (CSS Custom Highlight API), selection toolbar, note card, flag picker |
 | `src/features/hard-parts/` | Feature A: `score.ts` (paragraph difficulty, pure), `map.ts` (the rail), `index.ts` (idle-time scoring, read state, `hardPartAhead()` for the engine) |
 | `src/features/explain/` + `src/background/explain.ts` | Feature B: `index.ts` (shortcut, toolbar hook, idle warm-up; loads the card with `import()`), `card.ts` (the dialog), `text.ts` (English check, word forms, prompt, pure), `dictionary.ts` (WordNet lookup), `protocol.ts` (port messages). The service worker reads `wordnet/<letter>.json` and runs Gemini Nano, streaming answers over a port; `src/intelligence/explain-depth.ts` learns the depth. |
+| `src/features/commands/` | Feature C: `index.ts` (Alt+Shift+K, loads the box with `import()`), `box.ts` (the combobox, "Did you mean…?"; brings the intent model with it), `actions.ts` (action names, recent-first list, pure). Requests run in `content/index.ts` `runIntent`: adaptations via `engine.onEngineRequest` (bandit → controller → toast), the rest call Read aloud, Explain, Undo or Restore. |
 | `src/features/read-aloud/` | M8.5: sentences + Ranges, on-device voices, player, sentence highlight, controls card (see its README) |
 | `src/features/*/README.md` | Placeholders for M9–M13 |
 

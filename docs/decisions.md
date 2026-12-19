@@ -14,6 +14,9 @@ words, and its limits. Start with the viva quick reference below.
 | `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
 | `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
 | `features/explain` + `explain-depth.ts` (B) | Explains selected text next to it: a WordNet definition at once, then Gemini Nano on this device at the reader's preferred depth. | Depth = Thompson sampling over Simple / Normal / Detailed per kind of site; prior Beta(6, 1) for the default (from reading-difficulty trait or "struggling" now → Simple, else Normal) and Beta(1, 2) for the others; switching depth = "undone" for the old one, reading an answer to the end = "kept". | English only (Gemini Nano has no Urdu or Farsi); a cold model takes ~10 s; the definition list only covers the words WordNet ranks as common. |
+| `features/explain/dictionary.ts` (B) | Finds a word's definition among 82,000 WordNet words without building a big object. | Each letter file is a sorted word array plus a parallel definitions array; binary search finds a word in ≤ 17 comparisons (log₂ of the largest letter's ~9,000 words). Measured against a plain object and a DAWG (compressed trie): smallest file, half the memory, 6× faster parse. | Definitions are 85 % of the bytes, so the key format barely changes the download. |
+| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered") into one of 9 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 153 English seed phrases: cross-validated accuracy 0.68; phrasings far from the examples get a question, not an action. |
+| `chooseForIntent` in `bandit.ts` (C) | Picks which adaptation answers a request, learned per user and per request. | Thompson sampling over the request's candidates; the usual answer starts at Beta(2, 1), the others at Beta(1, 1), plus this user's kept/undone counts for that request. | A request with one candidate ("bigger text" → low-vision mode) has nothing to learn yet. |
 | `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
 
 Questions to expect, with short answers:
@@ -1140,11 +1143,12 @@ elsewhere on the page closes it too.
 1. **Definition, instant** (a word or a phrase of up to 3 words, in English):
    WordNet 3.1 (Princeton; permissive licence, credited in the dashboard's
    **About** and shipped in `wordnet/WORDNET-LICENSE.txt`). The build script
-   keeps the 20,000 words WordNet's own tagged corpus (SemCor) sees most, each
-   with its first one or two senses as one line, plus WordNet's irregular forms
+   keeps **every single word, 82,271** (owner's decision after B: the first
+   20,000-word cut missed filtration, pathogen, cognition…), each with its first
+   one or two senses as one line, plus WordNet's 3,977 irregular forms
    (went → go). Endings are taken off at lookup (mitigated → mitigate). The
    lookup runs in the **service worker**, which reads only the file for that
-   letter (≈ 50–230 kB) the first time: the page never parses it, and nothing
+   letter (12–740 kB) the first time: the page never parses it, and nothing
    loads at content-script startup. Measured: definition on screen 5–8 ms
    after the key press once the card code is loaded.
 2. **"Explain more", Gemini Nano** (Chrome's Prompt API): explains the
@@ -1161,6 +1165,42 @@ when unsure; leftover markdown is stripped before display. Depth changes only
 the last line of the prompt (Simple: at most 3 short sentences, everyday
 words; Normal: 3–5 sentences; Detailed: what it means, why it matters here,
 one example, at most 8 sentences).
+
+### Word list format (B-02): object vs sorted arrays vs DAWG
+
+Three formats of the same 82,271 words were built by
+`scripts/build-wordnet.py … [format]` and measured in Node 24 (V8, as in
+Chrome); every format returned the same definition for every word (checked
+for all 82,271, plus a miss test):
+
+| Format | All 26 files raw / gzip | Largest file (s) | Parse s.json | Parse all 26 | Heap after loading all | One lookup |
+|---|---|---|---|---|---|---|
+| Object `{word: [[pos, gloss]…]}` (first version) | 7.40 MB / 2.35 MB | 794 kB | 13.2 ms | 235 ms | 26 MB | 0.13 µs |
+| **Sorted word array + parallel definitions, binary search** (kept) | **6.89 MB / 2.20 MB** | 740 kB | **2.2 ms** | 107 ms | **11.2 MB** | 0.28 µs search |
+| DAWG (minimal acyclic automaton) + definitions | 7.45 MB / 2.56 MB | 783 kB | 2.3 ms | 86 ms | 11.4 MB | 0.43 µs search |
+
+- **Sorted + binary search.** Words in code-unit order; the definition of the
+  word at index *i* is `senses[i]`, one string of "pos⇥gloss" lines, split only
+  for the word found. JSON.parse then makes a few flat string arrays instead of
+  ~9,000 small objects per letter: 6× faster to parse and less than half the
+  memory. A lookup halves the range each step: at most ⌈log₂ 9,000⌉ = 14
+  comparisons for the largest letter.
+- **DAWG** (Daciuk et al. 2000, built incrementally from sorted keys): shared
+  prefixes *and* suffixes stored once; each edge stores how many words lie
+  below it, so the walk turns a word into its index in the definitions array.
+  It loses here because the definitions are ~85 % of the bytes (the keys are
+  only 0.96 MB), and its edge table written as JSON numbers (1.52 MB) is bigger
+  than the plain word list. It would win for a key-only list in a binary format.
+- **Object** is fastest per lookup (a hash), but 0.1 µs against 0.3 µs is
+  invisible next to the 5–8 ms the card takes, while parse time and memory are
+  not.
+- **Cache.** The service worker keeps at most 6 letter files (least recently
+  used dropped first), so memory stays under ~5 MB even after many lookups.
+- **Nothing at startup.** The content script has no word-list code at all (the
+  lookup runs in the service worker, and the card's code is a separate chunk
+  loaded with `import()`); E2E checks that no `wordnet/` file is read when a
+  page opens, and that the first lookup of "sedimentation" reads only
+  `s.json`.
 
 ### Adaptive depth (the IUI part)
 
@@ -1225,10 +1265,9 @@ inside the card), **Copy**, and the extras.
   letters, and for 4+ words whether any of the 60 most common English words
   appear. Roman Urdu is caught by the last rule; a two-word Spanish phrase on an
   English page is not.
-- **The 20,000-word list misses many hard words** (e.g. filtration, pathogen,
-  cognition): WordNet has no real frequency list, and its tagged corpus is
-  small. They fall through to "Explain more". A bigger list is an owner
-  decision (size vs coverage).
+- **The word list is WordNet's**: 82,271 single words, so most technical words
+  are there, but not brand-new words or names; those fall through to "Explain
+  more". It adds 6.9 MB (2.2 MB gzipped) to the extension download.
 - **The model can be wrong**, hence the label. It is not given the whole page,
   only the selection and its paragraph.
 - **A cold model takes about 10 s** before the first word; the warm-up hides
@@ -1237,7 +1276,166 @@ inside the card), **Copy**, and the extras.
   the model itself loaded for a while, so the next start is quicker.
 - **E2E tests stub the model**: real latency was measured by hand on the
   owner's laptop (numbers above).
+- **Answer length is capped by depth** (B-02): Simple ≤ 40 words (2 short
+  sentences), Normal about 80, Detailed about 160. The prompt asks for it, and
+  the service worker counts words as they stream and stops the model at the
+  cap (`capAnswer`): it cuts back to the last full sentence if that keeps at
+  least 60 % of the cap and takes back nothing already shown, otherwise it ends
+  with "…". Stopping early is also what keeps the Detailed answer's time down.
+- **Warm time per depth, real Gemini Nano on the owner's laptop** (Chrome
+  159, 19 Dec, same prompt as the card, stopped at the cap, 3 rounds):
+
+  | Depth | First word | Whole answer | Words |
+  |---|---|---|---|
+  | Simple (≤ 40) | 0.27–0.69 s | **1.9–2.1 s** | 21–27 |
+  | Normal (~80) | 0.27–0.47 s | **5.0–5.7 s** | 63–67 |
+  | Detailed (~160) | 0.45–0.46 s | **11.4–14.5 s** | 142–160 (cap reached in 2 of 3) |
+
+  Loading the model cold took 4.6 s, 12.9 s and once 41.7 s (while the
+  laptop was busy). A load longer than about 30 s ends in "Stopped after 30
+  seconds" with **Try again**, which then works because the model is loaded.
+- **Loader** (B-02): no skeleton or shimmer. The AdaptLens lens mark, whose
+  ring draws itself round and clears while Gemini Nano works, with one plain
+  stage line: "Loading on-device model…" (cold start only) → "Reading the
+  paragraph…" → "Writing…" under the streaming text. Under reduced motion the
+  ring is hidden and only the stage line shows. The definition stays visible
+  above while the model works.
+- **Save as note in reader view** (B-02): the button shows, marked
+  `aria-disabled` (still focusable) with the visible reason "Notes can only be
+  saved on the page itself." as its description.
 - Built without vite's `modulepreload` tags: in a content script they would
   be added to the host page's `<head>` when the card's code loads (caught by
   the undo check).
 
+## Feature C — Requests in your own words (2026-12-19)
+
+Files: `ml/intents/intents.csv`, `ml/train_intents.py` → `ml/intents/model.json`,
+`src/intelligence/intents.ts`, `src/features/commands/{index,box,actions}.ts`,
+`runIntent` in `src/content/index.ts`, `onEngineRequest` and `undoLastChange`
+in `src/content/engine.ts`, `chooseForIntent` in `src/intelligence/bandit.ts`,
+the `request` input of `controller.ts`; flag `commands`; manifest `commands`
+entry `open-command-box` (no permission); storage key `commands`.
+
+**What the reader sees.** **Alt+Shift+K** (a Chrome keyboard command, so it
+can be changed in `chrome://extensions/shortcuts`; the page also listens for
+it) opens one line in the middle of the screen: "Ask AdaptLens". Under it are
+the actions, the last ones used first. The reader types what they need in
+their own words, or the start of an action's name to filter the list. Enter
+runs it. If AdaptLens is unsure what they meant, the list becomes "Did you
+mean…?" with three guesses and "None of these".
+
+### One route for every request
+
+Every input becomes one `Intent` (`{ action, params?, confidence, source }`,
+source `typed`, `command` or `choice`) and goes to one function, `runIntent`.
+The five adaptation requests (declutter, focus, bigger-text, easier-reading,
+too-bright) are not switched on directly: they go through the engine exactly
+like a prediction. The bandit picks the adaptation, the controller decides,
+and the toast says why ("Focus mode is on for this tab, because you asked:
+"too cluttered".") and offers Undo. The other four (read-aloud, explain, undo,
+restore) call the feature that already does it: Read aloud (the selection, or
+the article), Explain (the selection made before the box opened, put back
+first), the toast's Undo, and Restore this page.
+
+**The controller and a request.** A request is the user taking the initiative,
+so the automation level, the cooldowns and the per-page limit do not hold it
+back (they exist to stop AdaptLens interrupting, and here nothing is
+interrupted). Two things still do: a paused site (the engine does not run
+there), and nothing left to switch on ("Focus mode is already on here."). A
+request does not start the cooldown or count toward the 3 actions per page.
+
+**The intent is part of the bandit's context.** "Too cluttered" can mean focus
+mode or reader view; "I can't focus" the reading ruler or focus mode. For each
+request the bandit keeps its own kept/undone counts per adaptation
+(`userModel.intentPrefs`), separate from the struggle-based counts. With
+nothing learned the usual answer starts a little ahead (Beta(2, 1) against
+Beta(1, 1), so it is picked about 2 times in 3); after a few undos of one and
+keeps of the other, the other wins (unit test: after 5 of each, reader view
+is chosen over 90 % of the time). An adaptation blocked on this kind of site
+is skipped while another candidate is left; when all are blocked the request
+is still done, because the reader asked. Typing an action's exact name (say
+"Reader view") skips the choice: `only` names that one adaptation.
+
+### The classifier
+
+**Data.** `ml/intents/intents.csv`, columns `text,intent,language,author`: 153
+English phrases written by me (author `seed`), 17 per request, deliberately
+varied (complaints, commands, questions, informal). Waasila adds Urdu (Roman
+and script) and Farida Farsi; the script needs no change for a new language.
+
+**Model.** TF-IDF over word 1–2-grams (words of 2+ letters, any script) and
+character 2–4-grams within word boundaries, each block L2-normalised, then
+multinomial logistic regression (class weights balanced, C = 10). Character
+n-grams handle typos and word forms ("clutter", "cluttered", "clutterd"), and
+will handle Roman Urdu spelling variation. Why not a neural model: 153
+phrases, it must be explainable in a viva, and it must run in the page in
+well under a millisecond with no download.
+
+**Results** (`python ml/train_intents.py`, stratified 75/25 split, seed 7):
+
+| | Accuracy |
+|---|---|
+| Held-out test, English (39 phrases) | **0.590** |
+| 5-fold cross-validation, English (153) | **0.680** |
+| Urdu, Farsi | not yet (no phrases) |
+
+Per request (cross-validation): undo 1.00, restore 0.88, read-aloud 0.82,
+focus 0.76, explain 0.71, declutter 0.59, easier-reading 0.53, bigger-text
+0.41, too-bright 0.41. The confusion matrix shows where: "make it darker" and
+"the contrast is too harsh" go to bigger-text (the low-vision words overlap),
+"clean up this page" and "this page is a mess" go to restore, "undo
+everything" goes to undo instead of restore. **Requests that need more
+phrases: all except undo; most of all too-bright, bigger-text,
+easier-reading and declutter.** A sweep over n-gram ranges and C reached at
+most 0.71, so the gain has to come from data, not tuning; the defaults stay.
+
+The demo phrases are all understood with confidence 0.76–0.98 ("this is too
+cluttered" 0.83, "make the text bigger" 0.88, "I can't focus" 0.86, "read this
+to me" 0.98, "explain this" 0.96). Below 0.5 AdaptLens asks instead of
+guessing, which is why low accuracy on unusual phrasings costs a question,
+not a wrong change.
+
+**Same numbers in TypeScript.** The script exports the vocabulary, IDF
+weights, coefficients and intercepts (`model.json`, 229 kB, 2,248 features)
+and the probabilities for fixed check phrases. `intents.ts` re-implements the
+tokeniser (same regular expression, character n-grams per word with spaces
+around it), TF-IDF, normalisation and softmax; a unit test checks it matches
+scikit-learn to 5 decimals on every check phrase, and the script itself fails
+if its own re-implementation differs from scikit-learn by more than 1e-3.
+
+**Learning from the reader.** A pick under "Did you mean…?" is stored as a
+labelled example (`commands.examples`: the text, the request, the time; at
+most 300; sanitised on read; in the export; gone with Delete everything).
+They are exported with everything else and can be added to `intents.csv` to
+retrain. Retraining in the browser is not done: the model is shipped, and
+the bandit already adapts what each request does.
+
+### Speed and size
+
+- The box, its actions and the model are one chunk (`box.js`, 222 kB, 63 kB
+  gzipped) loaded with `import()` the first time the box opens on a page;
+  the content script only listens for the shortcut.
+- Opening: 63–97 ms the first time on a page (loading the chunk), then
+  4–8 ms. Enter → toast: 20–63 ms. Classification: 3.4 ms the first time
+  (building the lookup tables), 0.11 ms after (Node, 2,000 runs).
+
+### Accessibility
+
+WAI-ARIA 1.2 combobox: the input has `role="combobox"`,
+`aria-autocomplete="list"`, `aria-controls` the listbox and
+`aria-activedescendant` the highlighted option, so focus never leaves the
+input. ↑/↓ move (and wrap), Home/End jump while in the list, Enter runs, Esc
+closes and gives back focus and the selection; Tab stays in the box (it has
+one field). Groups ("Recently used", "All actions", "Did you mean…?") are
+`role="group"` with a label. A polite status line says how many actions match
+and when AdaptLens asks. When a request cannot be done, one line says why
+("Nothing to undo: AdaptLens has not changed this page."). Light and dark,
+reduced motion: no animation.
+
+### Limits
+
+- **English only** until the team adds phrases; cross-validated accuracy 0.68.
+- **Nine requests.** Anything else gets "Did you mean…?" with the closest
+  three and "None of these".
+- **"Don't do this on sites like this"** on the toast after a request blocks
+  that adaptation for suggestions too; a later request still works (it asked).

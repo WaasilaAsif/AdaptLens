@@ -88,14 +88,49 @@ export interface PromptParts {
   user: string;
 }
 
+/**
+ * Longest answer per depth, in words. The prompt asks for it, and the service
+ * worker stops the model once an answer reaches it (`capAnswer`), so a
+ * rambling answer can never fill the card or take 15 s.
+ */
+export const WORD_CAP: Record<ExplainDepth, number> = { simple: 40, normal: 80, detailed: 160 };
+
 /** What each depth asks for. */
 const DEPTH_ASK: Record<ExplainDepth, string> = {
   simple:
-    'Explain it very simply, for someone who finds reading hard: at most 3 short sentences, everyday words, no jargon. If you must use a hard word, explain it.',
-  normal: 'Explain it clearly in 3 to 5 sentences of plain English.',
+    'Explain it very simply, for someone who finds reading hard: at most 2 short sentences and under 40 words, everyday words, no jargon.',
+  normal: 'Explain it clearly in plain English, in about 80 words (3 or 4 sentences).',
   detailed:
-    'Explain it in detail: what it means, why it matters here, and one example. Use plain English, at most 8 sentences.',
+    'Explain it in detail: what it means, why it matters here, and one example. Plain English, about 160 words.',
 };
+
+export interface CappedAnswer {
+  text: string;
+  /** True when the answer reached the cap and the model should be stopped. */
+  stop: boolean;
+}
+
+/**
+ * Cuts an answer at `cap` words. If the cut falls mid-sentence it goes back to
+ * the last full sentence, as long as that keeps at least 60 % of the cap and
+ * nothing already shown (`shown` characters) is taken back; otherwise it ends
+ * with "…".
+ */
+export function capAnswer(text: string, cap: number, shown = 0): CappedAnswer {
+  const words = [...text.matchAll(/\S+/g)];
+  if (words.length <= cap) return { text, stop: false };
+  const last = words[cap - 1];
+  const end = last ? (last.index ?? 0) + last[0].length : 0;
+  const head = text.slice(0, end);
+  if (/[.!?]["')\]]?$/.test(head)) return { text: head, stop: true };
+  const sentenceEnds = [...head.matchAll(/[.!?]["')\]]?(?=\s)/g)];
+  const lastEnd = sentenceEnds.at(-1);
+  if (lastEnd) {
+    const cut = (lastEnd.index ?? 0) + lastEnd[0].length;
+    if (cut >= shown && wordCount(head.slice(0, cut)) >= cap * 0.6) return { text: head.slice(0, cut), stop: true };
+  }
+  return { text: `${head.replace(/[,;:\s]+$/, '')}…`, stop: true };
+}
 
 /**
  * The prompt. The selection and its paragraph are page text, so they are

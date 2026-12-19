@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrompt, looksEnglish, lookupForms, plainAnswer, wordCount } from '../../src/features/explain/text';
-import { lookUp, type LetterFile } from '../../src/features/explain/dictionary';
+import { buildPrompt, capAnswer, looksEnglish, WORD_CAP, lookupForms, plainAnswer, wordCount } from '../../src/features/explain/text';
+import { binarySearch, isLetterFile, LetterCache, lookUp, type LetterFile } from '../../src/features/explain/dictionary';
 import { chooseDepth, defaultDepth, depthCounts, PRIOR_KEPT, recordDepth } from '../../src/intelligence/explain-depth';
 import { seededRandom } from '../../src/intelligence/bandit';
 import { isExplainRequest } from '../../src/features/explain/protocol';
@@ -8,13 +8,52 @@ import { turnText } from '../../src/background/explain';
 import { migrateUserModel } from '../../src/shared/storage';
 import type { StoredUserModel } from '../../src/shared/types';
 
+/** Builds a letter file in the shipped format (sorted words, parallel senses). */
+function letterFile(words: Record<string, [string, string][]>, irregular: Record<string, string> = {}): LetterFile {
+  const keys = Object.keys(words).sort();
+  const forms = Object.keys(irregular).sort();
+  return {
+    format: 'sorted',
+    words: keys,
+    senses: keys.map((key) => (words[key] ?? []).map(([pos, gloss]) => `${pos}\t${gloss}`).join('\n')),
+    forms,
+    bases: forms.map((form) => irregular[form] ?? ''),
+  };
+}
 const FILES: Record<string, LetterFile> = {
-  m: { words: { mitigate: [['v', 'lessen the seriousness of']], mouse: [['n', 'a small rodent']] }, irregular: { mice: 'mouse' } },
-  s: { words: { study: [['n', 'a detailed examination']], stop: [['v', 'come to a halt']] }, irregular: {} },
-  g: { words: { go: [['v', 'move']] }, irregular: {} },
-  w: { words: {}, irregular: { went: 'go' } },
+  m: letterFile({ mitigate: [['v', 'lessen the seriousness of']], mouse: [['n', 'a small rodent']] }, { mice: 'mouse' }),
+  s: letterFile({ study: [['n', 'a detailed examination']], stop: [['v', 'come to a halt']] }),
+  g: letterFile({ go: [['v', 'move']] }),
+  w: letterFile({}, { went: 'go' }),
 };
 const load = async (letter: string) => FILES[letter] ?? null;
+
+describe('Explain: word list format', () => {
+  it('binary search finds every word and nothing else', () => {
+    const sorted = ['ant', 'bee', 'cat', 'cattle', 'dog', 'ice_cream', 'zebra'];
+    sorted.forEach((word, index) => expect(binarySearch(sorted, word)).toBe(index));
+    for (const missing of ['', 'a', 'anu', 'ca', 'catt', 'zz', 'ice cream']) expect(binarySearch(sorted, missing)).toBe(-1);
+    expect(binarySearch([], 'x')).toBe(-1);
+  });
+  it('rejects damaged files', () => {
+    expect(isLetterFile(FILES.m)).toBe(true);
+    expect(isLetterFile({ words: {}, irregular: {} })).toBe(false);
+    expect(isLetterFile({ ...FILES.m, senses: [] })).toBe(false);
+    expect(isLetterFile(null)).toBe(false);
+  });
+  it('keeps only the most recently used letter files', () => {
+    const cache = new LetterCache<number>(2);
+    let made = 0;
+    const make = () => ++made;
+    cache.get('a', make);
+    cache.get('b', make);
+    cache.get('a', make); // a is now the most recent
+    cache.get('c', make); // drops b
+    expect(cache.size).toBe(2);
+    expect(cache.get('a', make)).toBe(1);
+    expect(cache.get('b', make)).toBe(4);
+  });
+});
 
 describe('Explain: which word to look up', () => {
   it('strips punctuation, possessives and common endings', () => {
@@ -49,6 +88,36 @@ describe('Explain: English only (owner decision)', () => {
     expect(looksEnglish('این یک جمله سخت است')).toBe(false); // Farsi
     expect(looksEnglish('El agua subterránea llena los poros de la roca')).toBe(false);
     expect(looksEnglish('yeh jumla bohat mushkil lagta hai mujhe')).toBe(false); // Roman Urdu
+  });
+});
+
+describe('Explain: answer length per depth', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
+  it('caps Simple at 40, Normal at 80, Detailed at 160 words, and asks for it in the prompt', () => {
+    expect(WORD_CAP).toEqual({ simple: 40, normal: 80, detailed: 160 });
+    expect(buildPrompt('x', '', 'simple').user).toContain('under 40 words');
+    expect(buildPrompt('x', '', 'normal').user).toContain('about 80 words');
+    expect(buildPrompt('x', '', 'detailed').user).toContain('about 160 words');
+  });
+  it('leaves short answers alone', () => {
+    expect(capAnswer('Two words.', 40)).toEqual({ text: 'Two words.', stop: false });
+    expect(capAnswer(words(40), 40).stop).toBe(false);
+  });
+  it('goes back to the last full sentence when that keeps most of the answer', () => {
+    const answer = `${words(30)}. ${words(20)}`;
+    expect(capAnswer(answer, 40)).toEqual({ text: `${words(30)}.`, stop: true });
+  });
+  it('ends with an ellipsis when the last sentence would lose too much or was already shown', () => {
+    const long = `${words(10)}. ${words(60)}`;
+    const cut = capAnswer(long, 40);
+    expect(cut.stop).toBe(true);
+    expect(cut.text.endsWith('…')).toBe(true);
+    expect(cut.text.split(' ').length).toBe(40);
+    const shown = `${words(30)}. ${words(20)}`;
+    expect(capAnswer(shown, 40, shown.length - 5).text.endsWith('…')).toBe(true);
+  });
+  it('stops exactly at a sentence that ends on the cap', () => {
+    expect(capAnswer(`${words(40)}. More words here`, 40)).toEqual({ text: `${words(40)}.`, stop: true });
   });
 });
 

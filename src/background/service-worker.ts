@@ -58,8 +58,9 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // "Explain the selection" from chrome://extensions/shortcuts (Alt+Shift+E by default).
 chrome.commands?.onCommand.addListener((command, tab) => {
-  if (command !== 'explain-selection' || tab?.id === undefined) return;
-  chrome.tabs.sendMessage(tab.id, { type: 'EXPLAIN_SELECTION' }).catch(() => undefined);
+  if (tab?.id === undefined) return;
+  if (command === 'explain-selection') chrome.tabs.sendMessage(tab.id, { type: 'EXPLAIN_SELECTION' }).catch(() => undefined);
+  if (command === 'open-command-box') chrome.tabs.sendMessage(tab.id, { type: 'OPEN_COMMAND_BOX' }).catch(() => undefined);
 });
 
 void releaseOrphanedZoom();

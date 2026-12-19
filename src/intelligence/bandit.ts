@@ -18,7 +18,7 @@
 // so focus mode can win on news while the reading profile wins on docs.
 // The counts are prior pseudo-counts (rules.ts) plus learned outcomes
 // (user-model.ts), so a new user starts from sensible guesses.
-import type { ActingBucket, InterventionId, SiteCategory, StoredUserModel } from '../shared/types';
+import type { ActingBucket, IntentName, InterventionId, PreferenceCounts, SiteCategory, StoredUserModel } from '../shared/types';
 import { INTERVENTION_IDS } from '../shared/types';
 import { isBlocked, preferenceCounts } from './user-model';
 
@@ -106,6 +106,61 @@ export function chooseArm(model: StoredUserModel, context: BanditContext, random
     if (best === null || sample > best.sample) {
       best = { id, sample, expected: kept / (kept + undone), kept, undone };
     }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Typed requests (feature C): the intent is part of the context.
+//
+// "This is too cluttered" can be answered by focus mode or by reader view;
+// which one this reader keeps is learned per intent, with the same Thompson
+// sampling. The first candidate is the usual answer, so it starts a little
+// ahead: Beta(2, 1) against Beta(1, 1) for the others (it wins about 2 times
+// in 3 until the reader's own undos and keeps take over).
+
+/** Adaptations that answer each adaptation request, the usual answer first. */
+export const INTENT_CANDIDATES: Partial<Record<IntentName, readonly InterventionId[]>> = {
+  declutter: ['focus-mode', 'reader-view'],
+  focus: ['reading-ruler', 'focus-mode'],
+  'bigger-text': ['low-vision'],
+  'easier-reading': ['reading-profile'],
+  'too-bright': ['migraine'],
+};
+
+export const INTENT_PRIOR_FIRST: PreferenceCounts = { kept: 2, undone: 1 };
+export const INTENT_PRIOR_OTHER: PreferenceCounts = { kept: 1, undone: 1 };
+
+export function intentCounts(model: StoredUserModel, intent: IntentName, id: InterventionId, first: boolean): PreferenceCounts {
+  const prior = first ? INTENT_PRIOR_FIRST : INTENT_PRIOR_OTHER;
+  const learned = model.intentPrefs?.[intent]?.[id] ?? { kept: 0, undone: 0 };
+  return { kept: prior.kept + learned.kept, undone: prior.undone + learned.undone };
+}
+
+export interface IntentContext {
+  intent: IntentName;
+  category: SiteCategory;
+  /** Already on, or switched off by a feature flag. */
+  active: readonly InterventionId[];
+  /** Only these (a command naming one adaptation); default: the intent's candidates. */
+  only?: InterventionId;
+}
+
+/**
+ * Picks the adaptation for a request. Ones blocked on this kind of site are
+ * left out unless nothing else is left: the reader asked explicitly.
+ * Null when every candidate is already on.
+ */
+export function chooseForIntent(model: StoredUserModel, context: IntentContext, random: Random = Math.random): ArmChoice | null {
+  const candidates = context.only ? [context.only] : [...(INTENT_CANDIDATES[context.intent] ?? [])];
+  const open = candidates.filter((id) => !context.active.includes(id));
+  const unblocked = open.filter((id) => !isBlocked(model, context.category, id));
+  const pool = unblocked.length > 0 ? unblocked : open;
+  let best: ArmChoice | null = null;
+  for (const id of pool) {
+    const { kept, undone } = intentCounts(model, context.intent, id, candidates[0] === id);
+    const sample = pool.length === 1 ? 1 : sampleBeta(kept, undone, random);
+    if (best === null || sample > best.sample) best = { id, sample, expected: kept / (kept + undone), kept, undone };
   }
   return best;
 }

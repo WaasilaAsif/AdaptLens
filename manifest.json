@@ -45,6 +45,12 @@
         "default": "Alt+Shift+E"
       },
       "description": "Explain the selected text"
+    },
+    "open-command-box": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Ask AdaptLens in your own words (command box)"
     }
   }
 }

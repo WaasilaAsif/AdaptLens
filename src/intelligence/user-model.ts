@@ -10,6 +10,7 @@
 import type {
   ActingBucket,
   ContextKey,
+  IntentName,
   InterventionId,
   InterventionOptions,
   PreferenceCounts,
@@ -69,6 +70,20 @@ export function recordOutcome(
       ...model.preferences,
       [key]: { ...model.preferences[key], [id]: { ...current, [outcome]: current[outcome] + 1 } },
     },
+  };
+}
+
+/** One outcome of a typed request (feature C): kept or undone, for this intent. */
+export function recordIntentOutcome(
+  model: StoredUserModel,
+  intent: IntentName,
+  id: InterventionId,
+  outcome: 'kept' | 'undone',
+): StoredUserModel {
+  const current = model.intentPrefs?.[intent]?.[id] ?? { kept: 0, undone: 0 };
+  return {
+    ...model,
+    intentPrefs: { ...model.intentPrefs, [intent]: { ...model.intentPrefs?.[intent], [id]: { ...current, [outcome]: current[outcome] + 1 } } },
   };
 }
 

@@ -14,7 +14,12 @@
 //     apply   if benefit ≥ 0.55 + 0.4 × cost   (and the user allows automatic)
 //
 // The user's automation level is a hard cap: "manual" never acts, "suggest"
-// never applies by itself. Cooldowns and a per-page limit keep it calm.
+// never applies by itself.
+//
+// A typed request (feature C, "this is too cluttered") is the user taking the
+// initiative: the controller applies it at once whatever the automation level,
+// cooldown or per-page limit, because the user asked. Only a paused site, or
+// nothing left to switch on, stops it. Cooldowns and a per-page limit keep it calm.
 // Pure function: everything it needs is passed in, so every rule is unit-tested.
 import type { AutomationLevel } from '../shared/types';
 import type { ArmChoice } from './bandit';
@@ -71,6 +76,8 @@ export interface ControllerInput {
   interruption: Interruption;
   /** The nearest unread hard section within about one screen below, or null/absent. */
   hardAhead?: { score: number } | null;
+  /** The user asked for this in the command box (feature C). */
+  request?: boolean;
 }
 
 /** What the struggle estimate came from: the reader's behaviour, the page's look, or a hard part just ahead. */
@@ -79,7 +86,7 @@ export type Basis = 'reading' | 'page' | 'ahead';
 export type Decision =
   | { kind: 'wait'; reason: string }
   | { kind: 'suggest'; choice: ArmChoice; benefit: number; basedOnPage: boolean; basis: Basis; reason: string }
-  | { kind: 'apply'; choice: ArmChoice; benefit: number; basedOnPage: false; basis: 'reading'; reason: string };
+  | { kind: 'apply'; choice: ArmChoice; benefit: number; basedOnPage: false; basis: 'reading' | 'request'; reason: string };
 
 /** 0 = a fine moment to interrupt, 1 = a bad one. Media and a fresh page raise it. */
 export function interruptionCost(interruption: Interruption): number {
@@ -96,6 +103,10 @@ export function decide(input: ControllerInput): Decision {
   const { interruption: i, struggle } = input;
   // Hard rules first: the user's choices and obvious bad moments.
   if (input.paused) return wait('paused on this site');
+  if (input.request) {
+    if (input.choice === null) return wait('what you asked for is already on');
+    return { kind: 'apply', choice: input.choice, benefit: 1, basedOnPage: false, basis: 'request', reason: 'you asked for it' };
+  }
   if (input.level === 'manual') return wait('automation level: manual (AdaptLens only acts when you ask)');
   if (i.typing) return wait('you are typing');
   if (i.ownUiShowing) return wait('AdaptLens is already showing something');

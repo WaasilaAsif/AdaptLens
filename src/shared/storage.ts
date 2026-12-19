@@ -3,10 +3,14 @@ import {
   EXPLAIN_DEPTHS,
   FLAG_ISSUES,
   HIGHLIGHT_COLOURS,
+  INTENT_NAMES,
   INTERVENTION_IDS,
   SITE_CATEGORIES,
   TRAITS,
   type ActivityEvent,
+  type CommandMemory,
+  type IntentExample,
+  type IntentName,
   type Annotations,
   type ElementFlag,
   type ExplainDepth,
@@ -47,6 +51,7 @@ const DEFAULTS: StorageShape = {
   annotations: { highlights: [], flags: [] },
   readAloud: DEFAULT_READ_ALOUD,
   featureFlags: ALL_ON,
+  commands: { recent: [], examples: [] },
 };
 
 /** Every key AdaptLens stores (for export). */
@@ -102,10 +107,11 @@ export async function exportAllData(now = new Date()): Promise<DataExport> {
   const annotations = sanitiseAnnotations(data.annotations);
   const readAloud = sanitiseReadAloud(data.readAloud);
   const featureFlags = sanitiseFlags(data.featureFlags);
+  const commands = sanitiseCommands(data.commands);
   return {
     format: DATA_EXPORT_FORMAT,
     exportedAt: now.toISOString(),
-    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud, featureFlags },
+    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud, featureFlags, commands },
   };
 }
 
@@ -305,9 +311,24 @@ export function migrateUserModel(stored: unknown): StoredUserModel {
     }
   }
 
+  const intentPrefs: NonNullable<StoredUserModel['intentPrefs']> = {};
+  if (isRecord(raw.intentPrefs)) {
+    for (const intent of INTENT_NAMES) {
+      const arms = raw.intentPrefs[intent];
+      if (!isRecord(arms)) continue;
+      const clean: Partial<Record<InterventionId, PreferenceCounts>> = {};
+      for (const id of INTERVENTION_IDS) {
+        const counts = arms[id];
+        if (isRecord(counts)) clean[id] = { kept: countOrZero(counts.kept), undone: countOrZero(counts.undone) };
+      }
+      if (Object.keys(clean).length > 0) intentPrefs[intent] = clean;
+    }
+  }
+
   const model: StoredUserModel = { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
   // Only present once something was learned, so older models keep their exact shape.
   if (Object.keys(explainDepth).length > 0) model.explainDepth = explainDepth;
+  if (Object.keys(intentPrefs).length > 0) model.intentPrefs = intentPrefs;
   return model;
 }
 
@@ -346,7 +367,7 @@ export function onUserModelChanged(listener: (model: StoredUserModel) => void): 
  * user's own answers, changed on their own form.
  */
 export async function resetLearning(): Promise<void> {
-  await updateUserModel(({ explainDepth: _forgotten, ...model }) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
+  await updateUserModel(({ explainDepth: _depth, intentPrefs: _intents, ...model }) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
   await removeItem('activity');
 }
 
@@ -501,4 +522,54 @@ export function onFlagsChanged(listener: (flags: FeatureFlags) => void): () => v
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Command box (feature C): recent actions and confirmed examples.
+
+/** Recent actions shown first in the command box. */
+export const MAX_RECENT_COMMANDS = 5;
+/** Confirmed phrases kept for training; oldest dropped first. */
+export const MAX_INTENT_EXAMPLES = 300;
+/** Longest phrase kept (a request, not a document). */
+export const MAX_REQUEST_LENGTH = 200;
+
+export function sanitiseCommands(stored: unknown): CommandMemory {
+  const raw = isRecord(stored) ? stored : {};
+  const recent = Array.isArray(raw.recent)
+    ? [...new Set(raw.recent.filter((id): id is string => typeof id === 'string' && /^[a-z-]{1,40}$/.test(id)))].slice(0, MAX_RECENT_COMMANDS)
+    : [];
+  const examples: IntentExample[] = [];
+  if (Array.isArray(raw.examples)) {
+    for (const item of raw.examples) {
+      if (!isRecord(item)) continue;
+      const text = typeof item.text === 'string' ? item.text.trim().slice(0, MAX_REQUEST_LENGTH) : '';
+      const intent = INTENT_NAMES.includes(item.intent as IntentName) ? (item.intent as IntentName) : null;
+      const at = typeof item.at === 'string' && !Number.isNaN(Date.parse(item.at)) ? item.at : null;
+      if (text !== '' && intent && at) examples.push({ text, intent, at });
+    }
+  }
+  return { recent, examples: examples.slice(-MAX_INTENT_EXAMPLES) };
+}
+
+export async function getCommandMemory(): Promise<CommandMemory> {
+  return sanitiseCommands(await getItem('commands'));
+}
+
+export async function updateCommandMemory(change: (current: CommandMemory) => CommandMemory): Promise<CommandMemory> {
+  const next = sanitiseCommands(change(await getCommandMemory()));
+  await setItem('commands', next);
+  return next;
+}
+
+/** Puts an action first in "recently used". */
+export function rememberCommand(memory: CommandMemory, id: string): CommandMemory {
+  return { ...memory, recent: [id, ...memory.recent.filter((other) => other !== id)].slice(0, MAX_RECENT_COMMANDS) };
+}
+
+/** Keeps a phrase the user confirmed with "Did you mean…?" as a labelled example. */
+export function addIntentExample(memory: CommandMemory, text: string, intent: IntentName, now = new Date()): CommandMemory {
+  const clean = text.trim().slice(0, MAX_REQUEST_LENGTH);
+  if (clean === '') return memory;
+  return { ...memory, examples: [...memory.examples, { text: clean, intent, at: now.toISOString() }].slice(-MAX_INTENT_EXAMPLES) };
 }

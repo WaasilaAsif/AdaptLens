@@ -56,7 +56,9 @@ const CSS = TOKENS_CSS + `
   button:active:not(:disabled) { transform: translateY(1px); }
   .quiet { background: transparent; color: var(--muted); text-decoration: none; }
   .quiet:hover { background: var(--lens-soft); color: var(--ink); }
-  .quote { margin: 0; color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  /* The text being explained: the card's subject, so in ink on a light tint (grey read as a placeholder). */
+  .quote { margin: 0; color: var(--ink); font-size: 14px; background: var(--lens-soft); padding: 6px 10px; border-radius: 6px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .term { margin: 0 0 4px; font-weight: 700; font-size: 16px; }
   .pos { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
   ol { margin: 0; padding-left: 20px; }
@@ -76,9 +78,11 @@ const CSS = TOKENS_CSS + `
   .seg input:disabled + span { opacity: 0.55; }
   .answer { margin: 0; white-space: pre-wrap; }
   .answer:empty { display: none; }
-  .skeleton { display: grid; gap: 8px; margin: 4px 0; }
-  .skeleton i { display: block; height: 10px; border-radius: 4px; background: var(--lens-soft); }
-  .skeleton i:nth-child(2) { width: 92%; } .skeleton i:nth-child(3) { width: 60%; }
+  .stage { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+  .ring { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--lens); stroke-width: 2.4; stroke-linecap: round; }
+  .ring .track { stroke: var(--lens-soft); }
+  .looking { margin: 0; color: var(--muted); font-size: 13px; }
+  button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .row:empty { display: none; }
   .why { margin: 0; color: var(--muted); font-size: 13px; }
@@ -96,8 +100,13 @@ const CSS = TOKENS_CSS + `
   @media (prefers-reduced-motion: no-preference) {
     .card { animation: in 160ms ease-out; }
     @keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-    .skeleton i { animation: pulse 1.2s ease-in-out infinite alternate; }
-    @keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
+    /* The AdaptLens lens ring draws itself round, then clears, while it works. */
+    .ring .draw { stroke-dasharray: 44; animation: draw 1.6s ease-in-out infinite; }
+    @keyframes draw { from { stroke-dashoffset: 44; } 55% { stroke-dashoffset: 0; } to { stroke-dashoffset: -44; } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* No moving loader: the stage text alone says what is happening. */
+    .ring { display: none; }
     button { transition: background-color 150ms ease-out; }
   }
 `;
@@ -244,7 +253,7 @@ export function openCard(range: Range, context: ExplainContext): void {
   else card.append(top);
 
   if (short && english) {
-    card.append(el('section', { testid: 'explain-definition' }, skeleton(1)));
+    card.append(el('section', { testid: 'explain-definition' }, el('p', { className: 'looking', textContent: 'Looking up the word…' })));
   }
   const status = el('p', { className: 'sr', testid: 'explain-status' });
   status.setAttribute('role', 'status');
@@ -295,12 +304,38 @@ export function openCard(range: Range, context: ExplainContext): void {
   if (english) void prepareAi(!short);
 }
 
-function skeleton(lines: number): HTMLElement {
-  const box = el('div', { className: 'skeleton', testid: 'explain-skeleton' });
-  box.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < lines; i++) box.append(el('i'));
-  return box;
+const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * The loader: the AdaptLens mark (a lens with two lines of text in it) whose
+ * ring draws itself while Gemini Nano works. Decorative; the stage text next
+ * to it says what is happening, and is all that shows under reduced motion.
+ */
+function ringMark(): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ring');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = (tag: string, attributes: Record<string, string>) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    svg.append(node);
+  };
+  shape('circle', { class: 'track', cx: '10', cy: '10', r: '7' });
+  // r = 7 → circumference ≈ 44, the dash length in the CSS. Starts at the top.
+  shape('circle', { class: 'draw', cx: '10', cy: '10', r: '7', transform: 'rotate(-90 10 10)' });
+  shape('path', { d: 'M15.2 15.2 L20.5 20.5' });
+  shape('path', { d: 'M7.5 8.6 H12.5 M7.5 11.4 H12.5' });
+  return svg;
 }
+
+/** Stage lines, in order. "Loading" only on a cold start. */
+const STAGE = {
+  loading: 'Loading on-device model…',
+  reading: 'Reading the paragraph…',
+  question: 'Reading your question…',
+  writing: 'Writing…',
+};
 
 /** Not English: say so plainly, and still offer Read aloud. */
 function languageSection(): HTMLElement {
@@ -330,9 +365,9 @@ function aiSection(autoStart: boolean): HTMLElement {
   answer.setAttribute('aria-busy', 'false');
   const waiting = el(
     'div',
-    { testid: 'explain-waiting', hidden: !autoStart },
-    el('p', { className: 'why', textContent: 'Loading Gemini Nano on this device (first use after a while)…', testid: 'explain-loading', hidden: true }),
-    skeleton(3),
+    { className: 'stage', testid: 'explain-waiting', hidden: !autoStart },
+    ringMark(),
+    el('span', { textContent: STAGE.reading, testid: 'explain-stage' }),
   );
   const label = el('p', { className: 'label', textContent: 'AI-generated, may be wrong.', testid: 'explain-ai-label', hidden: true });
   const after = el('div', { className: 'row', testid: 'explain-after' });
@@ -505,6 +540,11 @@ async function ask(question?: string): Promise<void> {
   // The button is about to hide: keep keyboard focus in the card, not lost on the page.
   if (root()?.activeElement === more || followUp.contains(root()?.activeElement ?? null)) part('explain-card')?.focus({ preventScroll: true });
   more.hidden = true;
+  const stage = part('explain-stage');
+  const setStage = (text: string) => {
+    if (stage) stage.textContent = text;
+  };
+  setStage(question === undefined ? STAGE.reading : STAGE.question);
   status.textContent = question === undefined ? `Explaining (${DEPTH_NAMES[current.depth]})…` : 'Answering your question…';
 
   const request: ExplainRequest = { type: 'explain', selection: current.selection, context: current.context, depth: current.depth };
@@ -542,27 +582,28 @@ async function ask(question?: string): Promise<void> {
   };
   startFirstWordTimer();
   current.timers.push(window.setTimeout(() => fail('Stopped after 30 seconds. The answer may be incomplete.'), TIMEOUTS.aiTotalMs));
-  const loadingLine = part('explain-loading');
 
   port.onMessage.addListener((reply: ExplainReply) => {
     if (state !== current || current.port !== port) return;
     if (reply.type === 'loading') {
       window.clearTimeout(firstWordTimer);
-      if (loadingLine) loadingLine.hidden = false;
-      status.textContent = 'Loading Gemini Nano on this device…';
+      setStage(STAGE.loading);
+      status.textContent = 'Loading the on-device model. The first time after a while takes up to 10 seconds.';
     } else if (reply.type === 'ready') {
-      if (loadingLine) loadingLine.hidden = true;
+      setStage(question === undefined ? STAGE.reading : STAGE.question);
       performance.measure('adaptlens:explain-model-load', { start: askedAt });
       startFirstWordTimer();
     } else if (reply.type === 'chunk') {
       if (!gotFirst) {
         gotFirst = true;
-        waiting.hidden = true;
+        // The answer streams in above; the ring keeps going below it until it is done.
+        setStage(STAGE.writing);
         performance.measure('adaptlens:explain-first-word', { start: askedAt });
       }
       text += reply.text;
       answer.textContent = plainAnswer(text);
     } else if (reply.type === 'done') {
+      waiting.hidden = true;
       clearTimers();
       current.port = null;
       port.disconnect();
@@ -605,8 +646,22 @@ function finished(isExplanation: boolean): void {
     }));
   }
   buttons.push(button('Copy', '', 'explain-copy', () => void copy(conversationText())));
-  if (flagOn('highlights')) buttons.push(button('Save as note', '', 'explain-save-note', saveNote));
+  let noteReason: HTMLElement | null = null;
+  if (flagOn('highlights')) {
+    const save = button('Save as note', '', 'explain-save-note', saveNote);
+    if (inReaderView(state.range)) {
+      // Reader view shows a copy of the text, so a note could not be pinned to
+      // the page. Say so instead of a button that does nothing. aria-disabled
+      // keeps it focusable, so keyboard and screen-reader users hear why.
+      save.setAttribute('aria-disabled', 'true');
+      save.setAttribute('aria-describedby', 'explain-note-reason');
+      noteReason = el('p', { className: 'why', textContent: 'Notes can only be saved on the page itself.', testid: 'explain-note-reason' });
+      noteReason.id = 'explain-note-reason';
+    }
+    buttons.push(save);
+  }
   after.replaceChildren(...buttons);
+  if (noteReason) after.append(noteReason);
   const followUp = part('explain-followup');
   if (followUp && state.turns.length < MAX_FOLLOW_UPS) followUp.hidden = false;
   const status = part('explain-status');
@@ -616,8 +671,13 @@ function finished(isExplanation: boolean): void {
 /** Follow-ups per card: enough for a short exchange, and keeps the prompt small. */
 const MAX_FOLLOW_UPS = 5;
 
+/** True when the explained text is inside AdaptLens's own UI (reader view), not the page. */
+function inReaderView(range: Range): boolean {
+  return range.startContainer.getRootNode() instanceof ShadowRoot;
+}
+
 function saveNote(): void {
-  if (state === null) return;
+  if (state === null || inReaderView(state.range)) return;
   const status = part('explain-status');
   const saveButton = part<HTMLButtonElement>('explain-save-note');
   const saved = saveExplanationAsNote(state.range, `Explained by Gemini Nano (AI-generated, may be wrong):\n${conversationText()}`);

@@ -41,6 +41,7 @@ async function fakeModel(mode: Mode, answer = 'An aquifer is rock that holds wat
     ({ mode, answer }) => {
       const scope = globalThis as unknown as Record<string, unknown>;
       scope.__prompts = [];
+      scope.__stopped = false;
       const words = answer.split(/(?<= )/);
       const session = {
         clone: async () => session,
@@ -55,7 +56,10 @@ async function fakeModel(mode: Mode, answer = 'An aquifer is rock that holds wat
               if (mode === 'erroring') return controller.error(new Error('model crashed'));
               const wait = mode === 'slow' ? 10_000 : mode === 'hang-after-first' && i > 0 ? 60_000 : 15;
               await new Promise((resolve) => setTimeout(resolve, wait));
-              if (options?.signal?.aborted) return controller.error(new Error('aborted'));
+              if (options?.signal?.aborted) {
+                scope.__stopped = true;
+                return controller.error(new Error('aborted'));
+              }
               if (i >= words.length) return controller.close();
               controller.enqueue(words[i++]!);
             },
@@ -102,7 +106,18 @@ const toolbar = (page: Page) => page.locator('adaptlens-ui[data-adaptlens-host="
 
 test('toolbar Explain on one word: definition at once, then "Explain more" streams an answer', async () => {
   await fakeModel('available');
+  const wordFiles = () =>
+    handle.worker.evaluate(() => performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/wordnet/')).map((entry) => entry.name));
+  // A long-lived service worker fills the resource-timing buffer: start empty.
+  await handle.worker.evaluate(() => {
+    performance.clearResourceTimings();
+    performance.setResourceTimingBufferSize(1000);
+  });
+  const filesBefore = await wordFiles();
   const page = await openSample(handle, 'dense-article.html');
+  // Nothing of the word list loads when a page starts, not even after the idle warm-up.
+  await page.waitForTimeout(4000);
+  expect(await wordFiles()).toEqual(filesBefore);
   const before = await page.evaluate(() => document.body.innerHTML);
   const headBefore = await page.evaluate(() => document.head.innerHTML);
   await selectWords(page, 'sedimentation');
@@ -111,8 +126,12 @@ test('toolbar Explain on one word: definition at once, then "Explain more" strea
   const dialog = card(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute('aria-labelledby', 'explain-title');
-  // Layer 1: WordNet definition.
+  // Layer 1: WordNet definition, from the one letter file it needs (read now,
+  // or already in the service worker's cache from an earlier spec).
   await expect(dialog.getByTestId('explain-definition')).toContainText('sedimentation');
+  const files = await wordFiles();
+  // Only the letter it needs, and only if an earlier spec hasn't already put it in the cache.
+  for (const name of files.slice(filesBefore.length)) expect(name.endsWith('/wordnet/s.json')).toBe(true);
   await expect(dialog.getByTestId('explain-definition')).toContainText('WordNet');
   // Layer 2 waits for a click on a single word.
   await expect(dialog.getByTestId('explain-answer')).toBeEmpty();
@@ -223,9 +242,10 @@ test('slow model: after 8 s without a first word the card says so and offers Try
   await selectWords(page, 'sequence of physical, chemical and biological');
   await page.keyboard.press('Alt+Shift+E');
   const dialog = card(page);
-  await expect(dialog.getByTestId('explain-skeleton')).toBeVisible();
+  await expect(dialog.getByTestId('explain-stage')).toHaveText('Reading the paragraph…');
+  await expect(dialog.locator('svg.ring')).toBeVisible();
   await expect(dialog.getByTestId('explain-error')).toHaveText("Gemini Nano didn't start answering within 8 seconds.", { timeout: 10_000 });
-  await expect(dialog.getByTestId('explain-skeleton')).toBeHidden();
+  await expect(dialog.getByTestId('explain-waiting')).toBeHidden();
   await fakeModel('available');
   await dialog.getByRole('button', { name: 'Try again' }).click();
   await expect(dialog.getByTestId('explain-answer')).toContainText('An aquifer');
@@ -333,10 +353,54 @@ test('inside reader view: select there, Alt+Shift+E, Esc closes only the card', 
     return document.elementFromPoint(box.left + 20, box.top + 20) === host;
   });
   expect(onTop).toBe(true);
+  // Save as note can't pin a note to reader view's copy of the text: it says so.
+  const save = dialog.getByRole('button', { name: 'Save as note' });
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(save).toHaveAccessibleDescription('Notes can only be saved on the page itself.');
+  // Still focusable (so keyboard users hear why), and pressing it does nothing.
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(save).toHaveText('Save as note');
+  const saved = await handle.worker.evaluate(async () => {
+    const annotations = (await chrome.storage.local.get('annotations')).annotations as { highlights: { quote: string }[] } | undefined;
+    return (annotations?.highlights ?? []).filter((highlight) => highlight.quote === 'treatment').length;
+  });
+  expect(saved).toBe(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(reader.getByRole('dialog')).toBeVisible();
   await page.close();
+});
+
+test('answers stop at the depth\'s word cap (Normal: 80 words) and the model is stopped', async () => {
+  const sentence = 'Water moves slowly through layers of sand and gravel underground. ';
+  await fakeModel('available', sentence.repeat(20)); // 200 words
+  // The depth is sampled (Thompson sampling) from what earlier tests taught it:
+  // make Normal certain for this kind of site, so the cap under test is Normal's.
+  await handle.worker.evaluate(async () => {
+    const { userModel } = await chrome.storage.local.get('userModel');
+    const never = { kept: 0, undone: 1000 };
+    const explainDepth = { other: { normal: { kept: 1000, undone: 0 }, simple: never, detailed: never } };
+    await chrome.storage.local.set({ userModel: { ...(userModel ?? { version: 2, traits: [] }), explainDepth } });
+  });
+  const page = await openSample(handle, 'dense-article.html');
+  await selectWords(page, 'sequence of physical, chemical and biological');
+  await page.keyboard.press('Alt+Shift+E');
+  const dialog = card(page);
+  await expect(dialog.getByTestId('explain-ai-label')).toBeVisible();
+  await expect(dialog.getByRole('radio', { checked: true })).toHaveAttribute('value', 'normal');
+  const answer = (await dialog.getByTestId('explain-answer').textContent()) ?? '';
+  const words = answer.trim().split(/\s+/).length;
+  expect(words).toBeLessThanOrEqual(80);
+  expect(words).toBeGreaterThanOrEqual(48);
+  expect(answer.trim().endsWith('.')).toBe(true);
+  expect((await prompts())[0]).toContain('about 80 words');
+  expect(await handle.worker.evaluate(() => (globalThis as unknown as { __stopped: boolean }).__stopped)).toBe(true);
+  await page.close();
+  await handle.worker.evaluate(async () => {
+    const { userModel } = await chrome.storage.local.get('userModel');
+    await chrome.storage.local.set({ userModel: { ...userModel, explainDepth: {} } });
+  });
 });
 
 test('cold model: "Loading…" while Chrome loads it, and the 8 s limit starts once it is ready', async () => {
@@ -345,11 +409,11 @@ test('cold model: "Loading…" while Chrome loads it, and the 8 s limit starts o
   await selectWords(page, 'sequence of physical, chemical and biological');
   await page.keyboard.press('Alt+Shift+E');
   const dialog = card(page);
-  await expect(dialog.getByTestId('explain-loading')).toBeVisible();
+  await expect(dialog.getByTestId('explain-stage')).toHaveText('Loading on-device model…');
   // Past 8 s of loading, but no timeout: the answer comes once the model is ready.
   await expect(dialog.getByTestId('explain-answer')).toContainText('An aquifer', { timeout: 15_000 });
   await expect(dialog.getByTestId('explain-error')).toHaveCount(0);
-  await expect(dialog.getByTestId('explain-loading')).toBeHidden();
+  await expect(dialog.getByTestId('explain-waiting')).toBeHidden();
   await page.close();
 });
 

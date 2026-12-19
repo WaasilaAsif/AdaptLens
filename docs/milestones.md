@@ -299,3 +299,36 @@ New sample `sample-pages/long-article.html`.
 **Known issues:** the 20,000-word list misses many technical words (they fall through to Explain more); a cold
 model takes about 10 s; Save as note doesn't work inside reader view; English only.
 
+### B-02 — owner's changes (2026-12-19)
+
+- Word list: all 82,271 WordNet words; each letter file is a sorted word array plus a parallel definitions array,
+  found by binary search. Benchmarked against the first (object) format and a DAWG: smallest (6.9 MB, 2.2 MB gzip),
+  6× faster parse, half the memory. Service worker keeps at most 6 letter files (LRU). E2E: no word file is read when
+  a page opens.
+- Answer caps by depth (Simple 40, Normal ~80, Detailed ~160 words), asked in the prompt and enforced while
+  streaming (the model is stopped). Real warm totals: Simple ~2 s, Normal ~5.5 s, Detailed 11–14 s.
+- Loader: the AdaptLens lens ring draws itself, with stage text ("Loading on-device model…", "Reading the
+  paragraph…", "Writing…"); text only under reduced motion. No skeleton.
+- Save as note in reader view: shown disabled with "Notes can only be saved on the page itself."
+- Tests: unit 301; E2E 76.
+
+## Feature C — Requests in your own words (2026-12-19)
+
+- Command box on **Alt+Shift+K** (also a Chrome keyboard command): a centred WAI-ARIA combobox in a shadow root,
+  arrows / Enter / Esc, recently used actions first, an action's exact name runs it (command palette).
+- Intent classifier: `ml/intents/intents.csv` (153 English seed phrases, 9 requests), `ml/train_intents.py`
+  (TF-IDF word + character n-grams, logistic regression; held-out 0.59, 5-fold CV 0.68; confusion matrix; "needs
+  more phrases" list), `model.json` (229 kB), `src/intelligence/intents.ts` (same numbers as scikit-learn, unit test).
+- One route: every input is one `Intent`; adaptation requests go through the engine (bandit → controller → toast with
+  Undo), learned per request in `userModel.intentPrefs` (Thompson sampling, `chooseForIntent`); read aloud, explain,
+  undo and restore call the existing features.
+- "Did you mean…?" with the top 3 below confidence 0.5, plus "None of these"; the pick is stored as a labelled example
+  (`commands` storage key: recent actions + examples, sanitised, exported, deleted with everything).
+- Box and model load with `import()` on first open (222 kB chunk); first open 63–97 ms, then 4–8 ms.
+- Flag `commands`; activity kind `requested` ("You asked for" in the dashboard); dashboard data texts updated.
+- Fixed a flaky E2E test from B-02 (the depth is sampled; the test now makes Normal certain before checking its cap).
+- Tests: unit 324 (new `commands.test.ts`, `intents.test.ts`); E2E 83 (new `commands.spec.ts`, 7 tests).
+
+**Known issues:** English only until Urdu and Farsi phrases are added; accuracy on phrasings unlike the seed set is
+low (it then asks instead of acting).
+

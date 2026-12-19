@@ -95,8 +95,8 @@ model loads in the background).
 
 | Without | With AdaptLens |
 |---|---|
-| The reader meets "sedimentation", opens a new tab, searches, loses their place. | Double-click the word → **Explain**: a card right under it with a one-line meaning (WordNet), at once. **Explain more**: Gemini Nano explains it in the context of this paragraph, word by word, in about a second, on this laptop. |
-| A long sentence stays hard. | Select the sentence → **Alt+Shift+E**: it explains straight away. Switch to **Simple**: a shorter, plainer version. Ask a follow-up: "why does that matter?". |
+| The reader meets "sedimentation", opens a new tab, searches, loses their place. | Double-click the word → **Explain**: a card right under it with a one-line meaning (WordNet, 82,000 words), at once. **Explain more**: the AdaptLens lens draws itself with "Reading the paragraph…", then "Writing…" as Gemini Nano explains it in the context of this paragraph, on this laptop. |
+| A long sentence stays hard. | Select the sentence → **Alt+Shift+E**: it explains straight away. Switch to **Simple**: two short sentences at most. Ask a follow-up: "why does that matter?". |
 
 **Say:** "Like the AI in Chrome, but right next to the text and with nothing
 sent anywhere: the definition comes from a word list inside the extension,
@@ -107,11 +107,35 @@ offer. And it says plainly that the answer is AI-generated and may be wrong."
 
 **Timing:** 60–75 s.
 
-**If this fails:** the card says "Loading Gemini Nano…" for more than 10 s →
+**If this fails:** the card says "Loading on-device model…" for more than 10 s →
 keep talking, it is the first use after a restart; open the card once before
 the demo to warm it up. "Explain more needs Chrome's on-device model…" → show
 the definition only and say the explanation needs Gemini Nano (dashboard →
 On-device AI shows why). Card stuck or odd → **Alt+Shift+Z**, carry on.
+
+### Scene 1d — Ask in your own words
+
+**Load:** the cluttered page in both.
+
+| Without | With AdaptLens |
+|---|---|
+| The reader has to know that "focus mode" exists, where it is, and what it is called. | **Alt+Shift+K**, type `this is too cluttered`, Enter. Focus mode (or reader view, whichever this reader keeps) comes on, and the toast says "because you asked: "this is too cluttered"". **Undo** on the toast. |
+| Every tool has its own menu. | **Alt+Shift+K**, type `read this to me` → the article is read aloud. Type `undo` or `restore the page` → done. Typing an action's name (`Reader view`) works too, and recently used actions are at the top. |
+| A request the tool doesn't understand fails silently. | Type `hmm` → "Did you mean…?" with three guesses. Pick one with the arrow keys: it runs, and the phrase is kept on this laptop as a new training example. |
+
+**Say:** "The reader says what's wrong in their own words; a small classifier
+on the laptop works out what they mean. It doesn't switch the feature on
+directly: the request goes through the same bandit and controller as
+everything else. 'Too cluttered' can mean focus mode or reader view, and
+AdaptLens learns which one this person keeps. When it isn't sure, it asks
+instead of guessing."
+
+**Timing:** 40–60 s.
+
+**If this fails:** nothing opens on Alt+Shift+K → click into the page first
+(the shortcut needs the page focused), or check `chrome://extensions/shortcuts`.
+A wrong guess → Undo on the toast, and say that this is what the bandit
+learns from. Anything odd → **Alt+Shift+Z**.
 
 ### Scene 2 — Undo is learned
 
@@ -228,6 +252,7 @@ server and no analytics."
 | Notices when reading gets hard | No | No | No | **Yes**: scrolling back, dwell time, zoom, selections, page difficulty |
 | Chooses which change helps *this* person | — | — | No: the user must know what they need | **Yes**: learns from what you keep and undo, per kind of site |
 | Explains why | — | — | — | **Yes**, in plain words, every time |
+| Ask for help in your own words | No | No | No | **Yes**: "this is too cluttered" → the right adaptation, learned per person; asks "Did you mean…?" when unsure |
 | User controls how much it does by itself | — | — | — | **Yes**: three levels, pause per site |
 | Undo is exact | — | — | Varies | **Yes**, checked automatically on every build |
 | Data leaves the device | — | — | Varies | **Never** (no network requests) |
@@ -248,11 +273,11 @@ AdaptLens; reading time, comprehension, NASA-TLX, SUS). Present the table as
 | 2:00–2:40 | Scene 2 | Undo; the dashboard shows what was learned. |
 | 2:40–3:20 | Scene 1b | Hard-parts map: hover a mark for the reason, click to jump; long guide shows marks only at the dense parts. |
 | 3:20–4:20 | Scene 1c | Explain: definition of "sedimentation", Explain more, a sentence at Simple, one follow-up. |
-| 4:20–5:00 | Scenes 3 + 5 | Focus mode on the cluttered page; dyslexia-friendly preset on Wikipedia (short: one each). |
+| 4:20–5:00 | Scene 1d (replaces 3) | Cluttered page: Alt+Shift+K "this is too cluttered" → focus mode with the reason; Undo; "hmm" → "Did you mean…?". |
 | 5:00–6:10 | Scene 7 | Automatic mode: act out struggling; AdaptLens applies the ruler with a reason. |
 | 6:10–6:40 | Scene 6 or 8 | Low vision on MDN, or reader view on BBC (pick one). |
 | 6:40–7:20 | Scene 9 | Pause (grey II), Network tab empty, export file. |
-| 7:20–7:50 | Close | Comparison table; what's next (typed and spoken requests, study mode). |
+| 7:20–7:50 | Close | Comparison table; what's next (spoken requests, study mode). |
 
 Rehearse scene 7 twice beforehand: it depends on scrolling back clearly
 (End/Home in a narrow window works reliably).
@@ -292,7 +317,7 @@ Windows: Win + Shift + S for a region. For a full page, F12 → Ctrl+Shift+P →
 | Anything looks wrong on the page (stuck card, odd layout, speech won't stop) | Press **Alt+Shift+Z** (or popup → **Restore this page**): everything AdaptLens did on the page is undone at once. Then carry on with the next scene. |
 | A feature misbehaves repeatedly | Dashboard `#developer` → untick it. It disappears from the popup and the page at once; skip that scene. |
 | No suggestion appears | Read the panel's Decision row aloud, then reload the tab (resets cooldowns and the 3-per-page limit). If it says "below suggest bar", reset what AdaptLens learned on the dashboard. |
-| Explain card says "Loading Gemini Nano…" | First use after a Chrome restart: wait up to 10 s and keep talking. Warm it up before the demo by explaining one word. |
+| Explain card says "Loading on-device model…" | First use after a Chrome restart: wait up to 10 s and keep talking. Warm it up before the demo by explaining one word. |
 | Sample pages don't load | The `npm run samples` terminal was closed: start it again. |
 | Popup says "isn't running on this page" | Click **Reload tab**. |
 | A real site looks different from rehearsal | Real sites change daily. Switch to the matching sample page. |

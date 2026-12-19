@@ -90,6 +90,8 @@ export type TabMessage =
   | { type: 'RESTORE_PAGE' }
   /** The "Explain the selection" keyboard command (chrome://extensions/shortcuts). */
   | { type: 'EXPLAIN_SELECTION' }
+  /** The "Open the command box" keyboard command (feature C). */
+  | { type: 'OPEN_COMMAND_BOX' }
   | {
       type: 'TOGGLE_INTERVENTION';
       id: InterventionId;
@@ -106,6 +108,7 @@ export type TabResponseFor = {
   START_FLAGGING: { ok: boolean };
   RESTORE_PAGE: InterventionState & { ok: boolean };
   EXPLAIN_SELECTION: { ok: boolean };
+  OPEN_COMMAND_BOX: { ok: boolean };
   TOGGLE_INTERVENTION: InterventionState & { ok: boolean; reason?: string };
 };
 
@@ -123,6 +126,7 @@ export function isTabMessage(value: unknown): value is TabMessage {
     case 'START_FLAGGING':
     case 'RESTORE_PAGE':
     case 'EXPLAIN_SELECTION':
+    case 'OPEN_COMMAND_BOX':
       return true;
     case 'TOGGLE_INTERVENTION':
       return (
