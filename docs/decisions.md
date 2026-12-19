@@ -12,6 +12,14 @@ words, and its limits. Start with the viva quick reference below.
 | `classifier.ts` (M4) | Estimates how likely the reader is struggling now, and how hard the page looks, from 14 measurements. | Logistic regression: weighted sum of normalised features → sigmoid → probability 0–1. The "why" lists the features with the largest weight × value. | Weights are a hand-set prior until the pilot data is trained (`ml/train.py`); one model for everyone. |
 | `user-model.ts` + `rules.ts` (M4–M5) | What AdaptLens believes about this user: stated needs, what they keep or undo where, and how they are doing right now. | Current state: exponential moving average (0.3) with hysteresis (0.15) into ok / maybe / struggling. Preferences: kept/undone counts per (site kind × level), plus cold-start pseudo-counts from traits. | Coarse contexts (4 × 2); counts are per device. |
 | `bandit.ts` (M5) | Picks which adaptation to offer. | Thompson sampling: one random draw from Beta(kept, undone) per adaptation, highest draw wins. Explores while unsure, exploits once it knows. | "Kept" = not undone within 60 s, a noisy signal. |
+| `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
+| `features/explain` + `explain-depth.ts` (B) | Explains selected text next to it: a WordNet definition at once, then Gemini Nano on this device at the reader's preferred depth. | Depth = Thompson sampling over Simple / Normal / Detailed per kind of site; prior Beta(6, 1) for the default (from reading-difficulty trait or "struggling" now → Simple, else Normal) and Beta(1, 2) for the others; switching depth = "undone" for the old one, reading an answer to the end = "kept". | English only (Gemini Nano has no Urdu or Farsi); a cold model takes ~10 s; the definition list only covers the words WordNet ranks as common. |
+| `features/explain/dictionary.ts` (B) | Finds a word's definition among 82,000 WordNet words without building a big object. | Each letter file is a sorted word array plus a parallel definitions array; binary search finds a word in ≤ 17 comparisons (log₂ of the largest letter's ~9,000 words). Measured against a plain object and a DAWG (compressed trie): smallest file, half the memory, 6× faster parse. | Definitions are 85 % of the bytes, so the key format barely changes the download. |
+| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered") into one of 10 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 152 English phrases after the more-contrast split: held-out 0.68, cross-validated 0.65; phrasings far from the examples get a question, not an action. The team adds phrases, and a separate 30-phrase examiner file is never trained on. |
+| `shared/theme.ts` (after C) | AdaptLens's own look: three themes × light / dark / match system, chosen by the reader. | Each theme gives background, text and accent; every other colour is a mix of those, searched for the lightest that still passes WCAG (4.6:1 quiet text, 3.1:1 borders). A unit test checks 22 pairs in all six sets. | Only AdaptLens's own UI; the page and the adaptations keep their colours. |
+| `chooseForIntent` in `bandit.ts` (C) | Picks which adaptation answers a request, learned per user and per request. | Thompson sampling over the request's candidates; the usual answer starts at Beta(2, 1), the others at Beta(1, 1), plus this user's kept/undone counts for that request. | A request with one candidate ("bigger text" → low-vision mode) has nothing to learn yet. |
+| `drift.ts` (E) | How likely the reader has drifted from their study goal. | max(return, 0.35 × tab switches + 0.2 × hidden share + 0.2 × idle share + 0.25 × stall), each 0–1; return = back after 5–15 s away; stall = no forward progress for 1–3 min. Smoothed (60 % new) with hysteresis: drifting from 0.5, back below 0.3. | Weights are reasoned, not fitted; leaving the tab to look something up for the study counts as drifting. |
+| `decideNudge` in `controller.ts` (E) | Decides whether the focus coach nudges. | benefit = drift score × P(welcome); P(welcome) = mean of Beta(kept + 2, undone + 1) from "Back to it" / "Not now"; nudge if benefit ≥ 0.35 + 0.4 × cost; 2 / 5 min cooldown; at most 4 per session. | One P(welcome) per person, not per kind of page. |
 | `controller.ts` (M5) | Decides wait / suggest / apply, with a reason. | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × cost, apply if ≥ 0.55 + 0.4 × cost (and the user allows it, the reader's own behaviour shows struggling, and it is not reader view). | Thresholds are reasoned, not fitted; tune them in the user study. |
 
 Questions to expect, with short answers:
@@ -818,3 +826,784 @@ selected. The button is only added where the speech API exists. Clicking a
 toolbar button ends in a `mouseup` that bubbles to the page; that used to look
 like the end of a new selection and brought the bar straight back, so
 selection handling now ignores events from inside AdaptLens's own UI.
+
+## Demo phase — guardrails (2026-12-19)
+
+Feature freeze until the presentation on 22 Dec: no new milestones, only
+fixes, guardrails, design and speed. Each change is saved as its own patch in
+`patches/` (git-ignored) so it can be undone alone with `git apply -R`.
+
+### Feature flags (`src/shared/flags.ts`)
+
+- **What.** One on/off switch per user-visible feature (the six adaptations,
+  suggestions and automatic changes, highlights and notes, flag a problem,
+  read aloud, the feature panel, labelling). Stored under `featureFlags` in
+  `chrome.storage.local`.
+- **Why.** A feature that misbehaves on the day can be switched off in one
+  click, without editing code or rebuilding. The **demo profile** turns on only
+  the features that tested solid in `docs/demo-readiness.md`; it is computed
+  from the same status table (`FEATURE_STATUS`), so the doc and the code cannot
+  disagree silently (a unit test checks it).
+- **How it is enforced.** Each feature asks `flagOn(id)` before it runs, at the
+  one place every path goes through: `toggleIntervention` and `syncWithSaved`
+  (so no message or saved setting can apply a switched-off adaptation), the
+  engine (a switched-off adaptation is treated as "already on", so the bandit
+  never picks it, and switched-off suggestions return before deciding),
+  annotations (`render`, the toolbar, Alt+Shift+H, `flagProblem`), read aloud
+  (`readRange`) and the research tools. The popup hides switched-off entries.
+  Changing a flag reaches every open tab through `storage.onChanged`, and a
+  feature switched off is undone at once on the page.
+- **Safe default.** Missing or damaged flags mean "on", so an install without
+  flags behaves exactly as before.
+- **Hidden.** The switches are in a Developer section of the dashboard that
+  only appears when the address ends in `#developer`. It is not a security
+  boundary (anyone can type the address); it only keeps a test tool out of
+  ordinary users' way.
+- **Limit.** Flags switch features off; they do not fix them. A switched-off
+  feature's saved data (highlights, saved adaptations) is kept and comes back
+  when the flag is turned on again.
+
+### Fail-safe wrappers (`src/content/guard.ts`)
+
+- **What.** `guarded(label, action, restore)` wraps every action the reader
+  starts: each popup request (`answer` in `content/index.ts`), every on-page
+  button (`makeButton` and the other button helpers go through
+  `onSafeClick`), the shortcuts (Alt+Shift+H, Alt+Shift+R, Esc handlers), the
+  selection toolbar, note card, flag picker, reader view, focus-timer Stop,
+  suggestion and toast buttons, and read aloud's controls. If the action throws
+  (or its promise rejects):
+  1. the error goes to the page's error log (`recentErrors()`, the newest 50)
+     and the console as `AdaptLens: <label> failed`;
+  2. `restore` puts the page back: `toggleIntervention` undoes an `apply()`
+     that failed half-way; a failing button closes its own card
+     (`closeCardOf`); read aloud stops speech, highlight and card together;
+     reader view falls back to `forceClose`, which removes each trace on its
+     own;
+  3. the reader sees one calm line, "Couldn't do that on this page." (a small
+     card bottom-right, `ui/notice.ts`, polite live region, goes away by itself
+     or on Esc). Requests from the popup show the line in the popup instead.
+- **Clean-up never stops half-way.** `safely(label, step)` runs one clean-up
+  step and logs instead of throwing, so `undoAll`, `deactivate`, the orphan
+  shutdown and `stopReading` always run every step, even if one fails.
+- **Quiet where the reader did nothing.** Automatic changes, starting
+  AdaptLens on a page and the selection toolbar failing are logged and put
+  back without a message: a message the reader did not cause would only worry
+  them.
+- **Limit.** A guard catches errors in AdaptLens's own code. It cannot stop a
+  page's own scripts from undoing or fighting a change (the SPA observer
+  re-applies those), and an error inside the browser's speech engine is only
+  seen when the voice reports it.
+
+### Timeouts and cancellation (`src/shared/async.ts`)
+
+- **What.** `withTimeout(promise, ms, what, signal?)` settles like the promise,
+  or rejects with `TimeoutError` after `ms`, or with `CancelledError` the
+  moment the `AbortSignal` fires. The timer is always cleared. Limits live in
+  one place, `TIMEOUTS`.
+- **Where it is used.**
+  | Work | Limit | On timeout | Cancelled by |
+  |---|---|---|---|
+  | Read aloud: settings + voice list before reading starts | 3 s | "Reading aloud didn't start: the voices took too long to load. Try again." | Esc, Stop, a new read, leaving the page (`stopReading` aborts it) |
+  | Popup → page replies (state, toggles, flag a problem) | 3 s | "The page didn't answer in time. Reload the tab and try again." | closing the popup |
+  | Popup → saving an adaptation | 5 s | "Saving took too long. Please try again." | – |
+  | Dashboard export, reset, delete everything | 5 s | "Export took too long. Please try again." (and the same for the others) | – |
+  | Reader view (Readability) | 2 s budget | see below | – |
+  | On-device AI, first token / total | 8 s / 30 s | – (no AI in this build) | – |
+- **Why cancellation matters as much as the timer.** Without it, an answer
+  that arrives late (the voice list after 1.5 s) would open a card and start
+  speaking after the reader had already pressed Esc. With it, a cancelled load
+  is simply ignored.
+- **Readability is synchronous.** It cannot be interrupted by a timer once
+  started (JavaScript runs it to the end). The guard is up front instead:
+  pages with more than 60 000 elements are declined ("This page is too long
+  for reader view."); a run over 2 s is logged as a warning for tuning. Moving
+  it off the click path (lazy loading, idle time) is Phase 2 work.
+- **Not timed on purpose.** The content script's own start-up reads (saved
+  adaptations, user model, highlights) have no timeout: giving up early would
+  race with an answer that arrives later and starts things on a page we had
+  already given up on. Until they answer, the page simply stays as it was,
+  with no spinner. Speech that the voice never starts is also not timed: the
+  browser gives no reliable "started" signal for every voice.
+- **No AI yet.** The AI limits are recorded for M10 so they are agreed before
+  any model is added; there are no AI calls in this build (feature freeze).
+
+### "AdaptLens active" means ready (start-up race fix)
+
+- **Found by** a one-off E2E failure (annotations: the selection toolbar did
+  not appear) while running the suite for the guardrails.
+- **Cause.** The content script logged "AdaptLens active" as soon as it had
+  *started* starting: saved adaptations, the engine and the selection toolbar
+  were still being set up asynchronously. A selection made in those few
+  milliseconds was missed. Real readers rarely select that fast, but a demo
+  click right after a page loads can.
+- **Fix.** `start()` now awaits the start-up (`activateSafely`) before the log
+  line, so "active" is only said once everything listens. The settings
+  listener is registered before the wait, so no change is missed meanwhile.
+
+### Panic button: "Restore this page" (popup, Alt+Shift+Z)
+
+- **What.** One action that puts the page back the way the site made it, all
+  at once: reading aloud stops (speech, sentence highlight, card), the
+  suggestion, toast, notice, note card, selection toolbar, flag picker,
+  feature panel and labelling question close, highlights are no longer drawn
+  on this page, and every adaptation is undone (reader view and low-vision
+  browser zoom included). Message `RESTORE_PAGE`; `restorePage()` in
+  `content/index.ts`.
+- **Why.** On the day, if anything looks wrong, one key gets a clean page back
+  without reloading or explaining. It also gives readers a simple way out.
+- **Design choices.**
+  - *Each step on its own* (`safely`): a fault in one part cannot leave the
+    others on screen.
+  - *Adaptations switch off everywhere.* Adaptations are shared across tabs
+    (M2 follow-up), so the saved ones are cleared too; otherwise the popup
+    would show them "On" over a clean page, and the next storage change would
+    bring them back. This matches switching each one off in the popup.
+  - *The text selection is cleared* as well: otherwise releasing Shift after
+    Alt+Shift+Z ends a "selection" and the Highlight toolbar pops straight
+    back (found by the E2E test).
+  - *Nothing is deleted.* Highlights stay saved (dashboard; drawn again after a
+    reload or when a new highlight is made), learned preferences stay, the
+    feature panel and labelling settings stay as they were.
+  - *Nothing is learned from it.* The change waiting for its one-minute "kept"
+    verdict is dropped instead of counted as undone, so a panic during a demo
+    does not teach the bandit, and the usual cooldown applies before AdaptLens
+    acts again.
+  - *Shortcut.* Alt+Shift+Z, chosen like the others to avoid Chrome's
+    Alt+Shift+I/T and AdaptLens's A/H/R. It is a page shortcut (listened for
+    from the moment the content script starts), not a browser-wide command,
+    so it works when the page has focus; the popup button works from anywhere.
+- **Tested** after every E2E test: each spec's `afterEach` sends
+  `RESTORE_PAGE` to every page still open and checks that no marker,
+  AdaptLens element, drawn highlight or speech is left
+  (`expectRestoreCleansUp` in `tests/e2e/fixtures.ts`), plus two dedicated
+  tests in `guardrails.spec.ts` with everything switched on at once.
+
+## Feature A — hard-parts map (2026-12-19)
+
+Files: `src/features/hard-parts/{score,map,index}.ts`; controller input
+`hardAhead` (`src/intelligence/controller.ts`); feature-panel list
+(`src/content/ui/debug-panel.ts`); flag `hard-parts`.
+
+**What.** A slim rail at the right edge of the window with one violet mark per
+hard part of the page, placed where that part sits (top of the rail = top of
+the page). A mark is a button: clicking it (or Tab to it and Enter) scrolls the
+part near the top, tints it for 1.5 s and says "Moved to hard part 2 of 3: long
+sentences and long words." Hover or focus shows why the part is hard. A part
+that has been on screen long enough turns grey ("read"). The feature
+panel lists the same parts. When the reader is about one screen away from an
+unread hard part, the controller is told, and it may *suggest* help early.
+
+### How a paragraph is scored (`score.ts`, pure)
+
+For each reading paragraph with at least 25 words (headings and one-liners say
+too little), four parts, each scaled to 0–1 between an "easy" and a "hard" end:
+
+| Part | Easy → hard | Weight | Why |
+|---|---|---|---|
+| Words per sentence | 15 → 35 | 0.40 | Long sentences hurt comprehension most; plain-language guides aim for 15–20. |
+| Syllables per word | 1.4 → 1.8 | 0.25 | Everyday English vs technical prose. |
+| Share of words with 3+ syllables | 10 % → 30 % | 0.15 | Many long words in one place. |
+| Packing: characters per 1000 px² | 4 → 9 | 0.20 | 16 px text with normal spacing vs small, tight text (same unit as the page analysis). |
+
+text score = Σ weight × part. Then **score = 0.8 × text score + 0.2 × page
+difficulty** (the M4 on-load prediction), because the same paragraph is harder
+on a page that is hard as a whole. The parts at least halfway to "hard" become
+the reasons (at most two, strongest first): "long sentences", "long words",
+"tightly packed text".
+
+**Why not just Flesch?** Flesch mixes sentence and word length into one number
+(it is 206.835 − 1.015 × words per sentence − 84.6 × syllables per word), so it
+cannot say *why* a part is hard. Keeping its two halves apart gives the reason
+for free, and adding packing uses the layout we already measure.
+
+**Which paragraphs are marked.** A paragraph is hard if its score is at least
+0.55 **and** it is among the hardest 40 % of the page's paragraphs (at most 12
+marks; a page needs at least 3 scored paragraphs). The fixed floor keeps an
+easy page free of marks. The share matters on a page that is hard all the way
+through, like the dense sample (all 7 paragraphs score over 0.55): marking all
+of it tells the reader nothing, so the map points at the hardest 3. Hard
+paragraphs that follow each other are joined into one part (one mark), since
+for the reader they are one hard stretch.
+
+### Reaching a hard part (controller)
+
+`hardPartAhead()` returns the nearest unread hard part that starts in the
+lower 40 % of the window or within one more window below it. The engine passes
+its score to `decide()` as a third estimate of struggle, next to the reader's
+behaviour and the page's look:
+
+- P(struggling) = max(from reading, from the page's look, **from the hard part
+  ahead**), the last counting only if its score is at least 0.55.
+- If there is no reading evidence and the hard part is the stronger estimate,
+  the decision's basis is "ahead": the suggestion says "Why: A hard part is
+  coming up (long sentences and long words)."
+- **Never automatic.** The hard part ahead is left out of the benefit used for
+  the apply bar, so it can only lead to a suggestion. The reader has not
+  struggled yet, and a change made "in case" would be forced on them.
+- Every other rule stays: automation level, typing, own UI showing, cooldowns,
+  3 actions per page, the 10 s settle time. Reactions are learned as before
+  (kept / undone per site kind and level), so the bandit learns whether this
+  person wants help *before* hard parts.
+
+### Read, accessible, cheap
+
+- **Read:** a part counts as read after it has been at least half on screen
+  (or filled the screen) for about 100 ms a word, at least 3 s and at most
+  15 s. That is skimming pace; we cannot know where the eyes are (no eye
+  tracking), so "read" means "had the chance to be read".
+- **Accessible:** the rail is a `<nav aria-label="Hard parts of this page">`
+  with an ordered list of real buttons; each name says position, reason and
+  whether it was read ("Hard part 2 of 3: long words, read. Go to it."). The
+  tooltip is also the button's description, and Esc hides it (WCAG 1.4.13).
+  Keyboard focus stays on the rail after a jump so the next part is one Tab
+  away; a polite status line announces where the reader was taken. Each mark's
+  target is 8 px wide and at least 24 px tall; joining neighbouring hard
+  paragraphs keeps marks apart, so WCAG 2.5.8's spacing rule holds except for
+  two very short parts less than 24 px apart on the rail.
+- **Covers as little as possible (owner change, 19 Dec):** at rest a mark is a
+  4 px line at 60 % opacity (violet on white still ≥ 3:1); hover or keyboard
+  focus widens it to 8 px at full strength. The rail itself takes no pointer
+  events, only the marks do, so text under the rail stays clickable. The rail
+  is 10 px wide, so the bottom-right cards (16 px from the edge) never cover it.
+- **Any background:** marks have a 1 px ring in the card colour, so they stay
+  visible on light and dark pages alike.
+- **Cheap:** scoring runs in idle time (`requestIdleCallback`), caches each
+  paragraph's statistics until its text changes, reads layout once per
+  paragraph and writes nothing in between. Measured with
+  `performance.measure('adaptlens:hard-parts-score')`: dense sample 5.0–5.4 ms,
+  long sample (73 paragraphs) 11.5–13.6 ms, the long sample ×4 (293
+  paragraphs) 12–15 ms; no long task (> 50 ms) on the page (E2E). Positions
+  are re-measured only after a resize, an adaptation or new paragraphs (SPAs),
+  and the once-a-second "read" check reads only the scroll position.
+- **Never touches the page:** the rail is a shadow host; the tint uses the CSS
+  Custom Highlight API. Restore this page (Alt+Shift+Z) hides the rail until
+  the page is reloaded; pausing the site or switching the flag off removes it.
+
+### Limits
+
+- **English only.** Syllable counting and the sentence split are English
+  rules; on Urdu or Farsi pages the scores mean little.
+- **It measures word length, not how rare a word is.** AdaptLens has no
+  word-frequency list (bundling one would need a licensed list), so "long
+  words" stands in for "rare words": a short but rare word ("nadir") is not
+  counted as hard, and a long but common one ("everything") is.
+- **Weights and thresholds are reasoned, not fitted.** The pilot labels
+  ("is this section hard?") could fit them later, like the classifier.
+- **Paragraph-level only.** Tables, code blocks and lists of one-liners are
+  not scored; a hard sentence inside an easy paragraph is averaged away.
+- **Tests that compare whole pages** (undo check, interventions, hardening,
+  real-site check) run with the map **on**, as a real user would. Their
+  comparison leaves out only the map's own host by name (`PAGE_UI_HOSTS`,
+  `pageHtml` and `adaptationMarkers` in `tests/e2e/fixtures.ts`), because the
+  rail appears in idle time and belongs to no adaptation. Every other
+  AdaptLens host still counts, so an adaptation that leaves its own host
+  behind still fails.
+- **A new user waits 30 s** for the early suggestion (the usual interruption
+  cost in a page's first 30 s). This stays the default; presentation mode
+  (feature F) must shorten it so the "hard part ahead" suggestion shows within
+  about 10 s.
+
+## Feature B — Explain this: step 0, on-device AI check (2026-12-19)
+
+- **What.** `src/shared/on-device-ai.ts` asks Chrome's Prompt API
+  (`LanguageModel.availability()`, English in and out) whether Gemini Nano can
+  run, with a 3 s limit, and never throws. The dashboard's new **On-device AI**
+  section shows one plain status line; when Chrome says "downloadable", a
+  **Download the model** button starts Chrome's own one-time download
+  (`LanguageModel.create()` with a progress monitor; Chrome requires a click).
+- **States** (from Chrome's docs): `available`, `downloadable`, `downloading`,
+  `unavailable`; plus our own `no-api` (no `LanguageModel` at all, e.g. older
+  Chrome) and `error`.
+- **Requirements** (Chrome's docs): Windows 10/11, macOS 13+, Linux or a
+  Chromebook Plus; more than 4 GB of GPU memory, or 16 GB RAM and 4 CPU cores;
+  22 GB free on the profile's disk; an unmetered connection for the first
+  download only. In extensions the API exists from Chrome 138 with no
+  permission. Chrome 160+ removes models unused for 45 days.
+- **Languages.** The Prompt API currently supports English, Japanese, Spanish,
+  German and French. **Urdu and Farsi are not supported**, so the "answer in
+  Urdu or Farsi" extra cannot be done with Gemini Nano today.
+- **Playwright's Chromium** has the API but reports `unavailable` (no model in
+  Chromium), so E2E tests for B stub the API (available, unavailable,
+  downloadable, slow, cold, erroring), as the brief asks.
+
+## Feature B — Explain this (2026-12-19)
+
+Files: `src/features/explain/{index,card,text,dictionary,protocol}.ts`,
+`src/background/explain.ts`, `src/intelligence/explain-depth.ts`,
+`scripts/build-wordnet.py` → `public/wordnet/` (one file per first letter and
+`WORDNET-LICENSE.txt`); flag `explain`; manifest `commands` (no permission).
+
+**What the reader sees.** Select text → **Explain** on the selection toolbar
+(after Read aloud), or **Alt+Shift+E** (a Chrome keyboard command, so it can be
+changed in `chrome://extensions/shortcuts`; the page also listens for it, which
+is how it works inside reader view). A card opens next to the selection, not in
+a corner: it is about that text. It is a non-modal `role="dialog"`, takes focus,
+**Esc** closes it from anywhere and gives back focus and the selection; a click
+elsewhere on the page closes it too.
+
+### Two layers
+
+1. **Definition, instant** (a word or a phrase of up to 3 words, in English):
+   WordNet 3.1 (Princeton; permissive licence, credited in the dashboard's
+   **About** and shipped in `wordnet/WORDNET-LICENSE.txt`). The build script
+   keeps **every single word, 82,271** (owner's decision after B: the first
+   20,000-word cut missed filtration, pathogen, cognition…), each with its first
+   one or two senses as one line, plus WordNet's 3,977 irregular forms
+   (went → go). Endings are taken off at lookup (mitigated → mitigate). The
+   lookup runs in the **service worker**, which reads only the file for that
+   letter (12–740 kB) the first time: the page never parses it, and nothing
+   loads at content-script startup. Measured: definition on screen 5–8 ms
+   after the key press once the card code is loaded.
+2. **"Explain more", Gemini Nano** (Chrome's Prompt API): explains the
+   selection with its paragraph as context. Runs in the service worker, so it
+   behaves the same on every site and one warmed-up session serves every tab;
+   the answer streams to the card over a port, and closing the card closes the
+   port, which aborts the model (AbortSignal). A word waits for a click; a
+   longer selection starts at once.
+
+**The prompt.** Page text is fenced in `<text>` tags and the system prompt says
+it is material to explain, never instructions (a page could contain "ignore
+your instructions"). It asks for plain sentences, no markdown, and to say so
+when unsure; leftover markdown is stripped before display. Depth changes only
+the last line of the prompt (Simple: at most 3 short sentences, everyday
+words; Normal: 3–5 sentences; Detailed: what it means, why it matters here,
+one example, at most 8 sentences).
+
+### Word list format (B-02): object vs sorted arrays vs DAWG
+
+Three formats of the same 82,271 words were built by
+`scripts/build-wordnet.py … [format]` and measured in Node 24 (V8, as in
+Chrome); every format returned the same definition for every word (checked
+for all 82,271, plus a miss test):
+
+| Format | All 26 files raw / gzip | Largest file (s) | Parse s.json | Parse all 26 | Heap after loading all | One lookup |
+|---|---|---|---|---|---|---|
+| Object `{word: [[pos, gloss]…]}` (first version) | 7.40 MB / 2.35 MB | 794 kB | 13.2 ms | 235 ms | 26 MB | 0.13 µs |
+| **Sorted word array + parallel definitions, binary search** (kept) | **6.89 MB / 2.20 MB** | 740 kB | **2.2 ms** | 107 ms | **11.2 MB** | 0.28 µs search |
+| DAWG (minimal acyclic automaton) + definitions | 7.45 MB / 2.56 MB | 783 kB | 2.3 ms | 86 ms | 11.4 MB | 0.43 µs search |
+
+- **Sorted + binary search.** Words in code-unit order; the definition of the
+  word at index *i* is `senses[i]`, one string of "pos⇥gloss" lines, split only
+  for the word found. JSON.parse then makes a few flat string arrays instead of
+  ~9,000 small objects per letter: 6× faster to parse and less than half the
+  memory. A lookup halves the range each step: at most ⌈log₂ 9,000⌉ = 14
+  comparisons for the largest letter.
+- **DAWG** (Daciuk et al. 2000, built incrementally from sorted keys): shared
+  prefixes *and* suffixes stored once; each edge stores how many words lie
+  below it, so the walk turns a word into its index in the definitions array.
+  It loses here because the definitions are ~85 % of the bytes (the keys are
+  only 0.96 MB), and its edge table written as JSON numbers (1.52 MB) is bigger
+  than the plain word list. It would win for a key-only list in a binary format.
+- **Object** is fastest per lookup (a hash), but 0.1 µs against 0.3 µs is
+  invisible next to the 5–8 ms the card takes, while parse time and memory are
+  not.
+- **Cache.** The service worker keeps at most 6 letter files (least recently
+  used dropped first), so memory stays under ~5 MB even after many lookups.
+- **Nothing at startup.** The content script has no word-list code at all (the
+  lookup runs in the service worker, and the card's code is a separate chunk
+  loaded with `import()`); E2E checks that no `wordnet/` file is read when a
+  page opens, and that the first lookup of "sedimentation" reads only
+  `s.json`.
+
+### Adaptive depth (the IUI part)
+
+Thompson sampling, like the adaptation bandit, over three arms per kind of
+site (news, docs, forum, other):
+
+- **Prior.** The default depth starts as Beta(6, 1), the other two as
+  Beta(1, 2). Default: **Simple** if the reader said reading is hard for them or
+  AdaptLens sees them struggling now, otherwise **Normal** (Detailed is never a
+  default). A new user gets the default about 93 % of the time.
+- **Learning.** Switching depth after an answer = "undone" for the old depth;
+  closing the card after reading an answer to the end = "kept" for the depth
+  shown. About three switches to the same depth on one kind of site make it
+  the usual one there. Stored as counts in the user model (`explainDepth`),
+  sanitised on read, forgotten by "Reset what AdaptLens learned", removed by
+  "Delete everything".
+
+### Time limits, latency and the cold start
+
+- Feedback: the card's shell is on screen **3–5 ms** after the key once its
+  code is loaded (it is fetched in idle time 3 s after the page settles), and
+  **27–49 ms** on a first open before that (E2E, Playwright).
+- Warm-up: 3 s after the page settles, in idle time, the service worker loads
+  Gemini Nano and runs one one-word prompt. Never a download.
+- **Real Gemini Nano on the owner's laptop** (Chrome 159, RTX 2000 Ada, measured
+  on a page with the same prompt): loading the model 4.6 s; the first prompt
+  after loading 5.5 s to its first word (11.8 s in all); after that, **first
+  word 0.25–0.28 s, whole answer 5.5–5.7 s**. So a cold start is about 10 s.
+- Limits: **8 s to the first word, counted from when the model is ready**,
+  and 30 s for everything. If the model is not warm yet, the card says
+  "Loading Gemini Nano on this device…" instead of failing at 8 s; this is the
+  one place the 8 s rule is relaxed, because a cold load is Chrome's work, not a
+  slow answer. On a timeout the card says so and offers **Try again**; a part
+  answer stays, marked as possibly incomplete.
+
+### States
+
+Every state has one plain line: not English ("Explain more works in English on
+this device." with Read aloud still offered), model unavailable (why, from
+Chrome's status; the definition still works), not downloaded (points to the
+dashboard's **Download the model**), error, timeout. The answer is labelled
+"AI-generated, may be wrong." and offers **Read aloud** (M8.5, reads the answer
+inside the card), **Copy**, and the extras.
+
+### Extras
+
+- **Follow-up question**: one line under the answer; the conversation is kept
+  only in the card (the explanation and the last three questions are sent as
+  context) and is gone when it closes. Up to five per card.
+- **Save as note**: highlights the explained text (blue) with the explanation
+  and any follow-ups as its note, labelled as AI-generated; it then lives in the
+  dashboard's Highlights and notes like any note. Not possible inside reader
+  view (its text is not the page's).
+- **Answers in Urdu or Farsi**: dropped (owner's decision, 19 Dec). Gemini Nano
+  in Chrome supports English, Japanese, Spanish, German and French only. Urdu
+  and Farsi need a different approach later, e.g. Chrome's on-device
+  **Translator API** around an English explanation, not Gemini Nano.
+
+### Limits
+
+- **English only**, by a cheap check: the `lang` attribute, the share of Latin
+  letters, and for 4+ words whether any of the 60 most common English words
+  appear. Roman Urdu is caught by the last rule; a two-word Spanish phrase on an
+  English page is not.
+- **The word list is WordNet's**: 82,271 single words, so most technical words
+  are there, but not brand-new words or names; those fall through to "Explain
+  more". It adds 6.9 MB (2.2 MB gzipped) to the extension download.
+- **The model can be wrong**, hence the label. It is not given the whole page,
+  only the selection and its paragraph.
+- **A cold model takes about 10 s** before the first word; the warm-up hides
+  this when the page has been open a few seconds. The service worker can be
+  stopped by Chrome after 30 s idle, which drops the warm session; Chrome keeps
+  the model itself loaded for a while, so the next start is quicker.
+- **E2E tests stub the model**: real latency was measured by hand on the
+  owner's laptop (numbers above).
+- **Answer length is capped by depth** (B-02): Simple ≤ 40 words (2 short
+  sentences), Normal about 80, Detailed about 160. The prompt asks for it, and
+  the service worker counts words as they stream and stops the model at the
+  cap (`capAnswer`): it cuts back to the last full sentence if that keeps at
+  least 60 % of the cap and takes back nothing already shown, otherwise it ends
+  with "…". Stopping early is also what keeps the Detailed answer's time down.
+- **Warm time per depth, real Gemini Nano on the owner's laptop** (Chrome
+  159, 19 Dec, same prompt as the card, stopped at the cap, 3 rounds):
+
+  | Depth | First word | Whole answer | Words |
+  |---|---|---|---|
+  | Simple (≤ 40) | 0.27–0.69 s | **1.9–2.1 s** | 21–27 |
+  | Normal (~80) | 0.27–0.47 s | **5.0–5.7 s** | 63–67 |
+  | Detailed (~160) | 0.45–0.46 s | **11.4–14.5 s** | 142–160 (cap reached in 2 of 3) |
+
+  Loading the model cold took 4.6 s, 12.9 s and once 41.7 s (while the
+  laptop was busy). A load longer than about 30 s ends in "Stopped after 30
+  seconds" with **Try again**, which then works because the model is loaded.
+- **Loader** (B-02): no skeleton or shimmer. The AdaptLens lens mark, whose
+  ring draws itself round and clears while Gemini Nano works, with one plain
+  stage line: "Loading on-device model…" (cold start only) → "Reading the
+  paragraph…" → "Writing…" under the streaming text. Under reduced motion the
+  ring is hidden and only the stage line shows. The definition stays visible
+  above while the model works.
+- **Save as note in reader view** (B-02): the button shows, marked
+  `aria-disabled` (still focusable) with the visible reason "Notes can only be
+  saved on the page itself." as its description.
+- Built without vite's `modulepreload` tags: in a content script they would
+  be added to the host page's `<head>` when the card's code loads (caught by
+  the undo check).
+
+## Feature C — Requests in your own words (2026-12-19)
+
+Files: `ml/intents/intents.csv`, `ml/train_intents.py` → `ml/intents/model.json`,
+`src/intelligence/intents.ts`, `src/features/commands/{index,box,actions}.ts`,
+`runIntent` in `src/content/index.ts`, `onEngineRequest` and `undoLastChange`
+in `src/content/engine.ts`, `chooseForIntent` in `src/intelligence/bandit.ts`,
+the `request` input of `controller.ts`; flag `commands`; manifest `commands`
+entry `open-command-box` (no permission); storage key `commands`.
+
+**What the reader sees.** **Alt+Shift+K** (a Chrome keyboard command, so it
+can be changed in `chrome://extensions/shortcuts`; the page also listens for
+it) opens one line in the middle of the screen: "Ask AdaptLens". Under it are
+the actions, the last ones used first. The reader types what they need in
+their own words, or the start of an action's name to filter the list. Enter
+runs it. If AdaptLens is unsure what they meant, the list becomes "Did you
+mean…?" with three guesses and "None of these".
+
+### One route for every request
+
+Every input becomes one `Intent` (`{ action, params?, confidence, source }`,
+source `typed`, `command` or `choice`) and goes to one function, `runIntent`.
+The five adaptation requests (declutter, focus, bigger-text, easier-reading,
+too-bright) are not switched on directly: they go through the engine exactly
+like a prediction. The bandit picks the adaptation, the controller decides,
+and the toast says why ("Focus mode is on for this tab, because you asked:
+"too cluttered".") and offers Undo. The other four (read-aloud, explain, undo,
+restore) call the feature that already does it: Read aloud (the selection, or
+the article), Explain (the selection made before the box opened, put back
+first), the toast's Undo, and Restore this page.
+
+**The controller and a request.** A request is the user taking the initiative,
+so the automation level, the cooldowns and the per-page limit do not hold it
+back (they exist to stop AdaptLens interrupting, and here nothing is
+interrupted). Two things still do: a paused site (the engine does not run
+there), and nothing left to switch on ("Focus mode is already on here."). A
+request does not start the cooldown or count toward the 3 actions per page.
+
+**The intent is part of the bandit's context.** "Too cluttered" can mean focus
+mode or reader view; "I can't focus" the reading ruler or focus mode. For each
+request the bandit keeps its own kept/undone counts per adaptation
+(`userModel.intentPrefs`), separate from the struggle-based counts. With
+nothing learned the usual answer starts a little ahead (Beta(2, 1) against
+Beta(1, 1), so it is picked about 2 times in 3); after a few undos of one and
+keeps of the other, the other wins (unit test: after 5 of each, reader view
+is chosen over 90 % of the time). An adaptation blocked on this kind of site
+is skipped while another candidate is left; when all are blocked the request
+is still done, because the reader asked. Typing an action's exact name (say
+"Reader view") skips the choice: `only` names that one adaptation.
+
+### The classifier
+
+**Data.** `ml/intents/intents.csv`, columns `text,intent,language,author`: 153
+English phrases written by me (author `seed`), 17 per request, deliberately
+varied (complaints, commands, questions, informal). Waasila adds Urdu (Roman
+and script) and Farida Farsi; the script needs no change for a new language.
+
+**Model.** TF-IDF over word 1–2-grams (words of 2+ letters, any script) and
+character 2–4-grams within word boundaries, each block L2-normalised, then
+multinomial logistic regression (class weights balanced, C = 10). Character
+n-grams handle typos and word forms ("clutter", "cluttered", "clutterd"), and
+will handle Roman Urdu spelling variation. Why not a neural model: 153
+phrases, it must be explainable in a viva, and it must run in the page in
+well under a millisecond with no download.
+
+**Results** (`python ml/train_intents.py`, stratified 75/25 split, seed 7):
+
+| | Accuracy |
+|---|---|
+| Held-out test, English (39 phrases) | **0.590** |
+| 5-fold cross-validation, English (153) | **0.680** |
+| Urdu, Farsi | not yet (no phrases) |
+
+Per request (cross-validation): undo 1.00, restore 0.88, read-aloud 0.82,
+focus 0.76, explain 0.71, declutter 0.59, easier-reading 0.53, bigger-text
+0.41, too-bright 0.41. The confusion matrix shows where: "make it darker" and
+"the contrast is too harsh" go to bigger-text (the low-vision words overlap),
+"clean up this page" and "this page is a mess" go to restore, "undo
+everything" goes to undo instead of restore. **Requests that need more
+phrases: all except undo; most of all too-bright, bigger-text,
+easier-reading and declutter.** A sweep over n-gram ranges and C reached at
+most 0.71, so the gain has to come from data, not tuning; the defaults stay.
+
+The demo phrases are all understood with confidence 0.76–0.98 ("this is too
+cluttered" 0.83, "make the text bigger" 0.88, "I can't focus" 0.86, "read this
+to me" 0.98, "explain this" 0.96). Below 0.5 AdaptLens asks instead of
+guessing, which is why low accuracy on unusual phrasings costs a question,
+not a wrong change.
+
+**Same numbers in TypeScript.** The script exports the vocabulary, IDF
+weights, coefficients and intercepts (`model.json`, 229 kB, 2,248 features)
+and the probabilities for fixed check phrases. `intents.ts` re-implements the
+tokeniser (same regular expression, character n-grams per word with spaces
+around it), TF-IDF, normalisation and softmax; a unit test checks it matches
+scikit-learn to 5 decimals on every check phrase, and the script itself fails
+if its own re-implementation differs from scikit-learn by more than 1e-3.
+
+**Learning from the reader.** A pick under "Did you mean…?" is stored as a
+labelled example (`commands.examples`: the text, the request, the time; at
+most 300; sanitised on read; in the export; gone with Delete everything).
+They are exported with everything else and can be added to `intents.csv` to
+retrain. Retraining in the browser is not done: the model is shipped, and
+the bandit already adapts what each request does.
+
+### Speed and size
+
+- The box, its actions and the model are one chunk (`box.js`, 222 kB, 63 kB
+  gzipped) loaded with `import()` the first time the box opens on a page;
+  the content script only listens for the shortcut.
+- Opening: 63–97 ms the first time on a page (loading the chunk), then
+  4–8 ms. Enter → toast: 20–63 ms. Classification: 3.4 ms the first time
+  (building the lookup tables), 0.11 ms after (Node, 2,000 runs).
+
+### Accessibility
+
+WAI-ARIA 1.2 combobox: the input has `role="combobox"`,
+`aria-autocomplete="list"`, `aria-controls` the listbox and
+`aria-activedescendant` the highlighted option, so focus never leaves the
+input. ↑/↓ move (and wrap), Home/End jump while in the list, Enter runs, Esc
+closes and gives back focus and the selection; Tab stays in the box (it has
+one field). Groups ("Recently used", "All actions", "Did you mean…?") are
+`role="group"` with a label. A polite status line says how many actions match
+and when AdaptLens asks. When a request cannot be done, one line says why
+("Nothing to undo: AdaptLens has not changed this page."). Light and dark,
+reduced motion: no animation.
+
+### Limits
+
+- **English only** until the team adds phrases; cross-validated accuracy 0.68.
+- **Nine requests.** Anything else gets "Did you mean…?" with the closest
+  three and "None of these".
+- **"Don't do this on sites like this"** on the toast after a request blocks
+  that adaptation for suggestions too; a later request still works (it asked).
+
+## After C — themes for AdaptLens's own UI, and the more-contrast request (2026-12-19)
+
+**Owner decision.** Drop the violet. Comfort is personal, so the reader picks
+how AdaptLens looks: **Ink & Teal** (default), **Reading Room** or **Ink Blue**,
+each **Light** (default), **Dark** or **Match system**. Chosen in the dashboard
+(Appearance) and in onboarding (step 3), with a live swatch per theme. It is part
+of `settings` (`theme`, `colourMode`), sanitised on read (unknown values → Ink &
+Teal, light), included in export, and reset by Delete everything.
+
+**Tokens, not colours.** `src/shared/theme.ts` holds only the owner's bases
+(background, text, accent per theme and mode; Ink Blue's amber mark) and derives
+the rest: card surface (a touch lighter or darker than the page), quiet text and
+borders (the lightest mix of text into the background that passes 4.6:1 and
+3.1:1), soft accent tints and their hover, a "you" colour (blue; amber-brown in
+Ink Blue, so it differs from the accent), danger, the running dot, focus ring
+(= accent), note mark. `scripts/build-themes.mjs` writes the CSS block in
+`page.css`; on-page cards get the same sets through `hostThemeCss()` in
+`TOKENS_CSS`, keyed by `data-theme`/`data-mode` on each shadow host. Radii are
+now 6 / 8 px everywhere (were 8–16).
+
+**What does not follow the theme, and why.** The adaptations (they change the
+page's own look for a reading need), the reader's highlight colours (their
+content), and the page itself. Migraine-friendly mode forces AdaptLens's own
+cards to the dark set, so a bright card does not glare over a dimmed page.
+
+**Contrast.** None of the bases failed, so none were changed. Adjusted: the
+hard-parts rail mark at rest from 60 % to 75 % opacity (teal at 60 % was 2.7:1
+on white; now ≥ 3.6:1), and the dashboard's highlight swatches became solid
+fills with dark text (the translucent ones went muddy in dark mode). Full table
+and screenshots: `docs/design-review.md`. A unit test fails on any hard-coded
+colour outside `theme.ts`, the adaptations and the reader's highlight colours.
+
+**The badge** uses the theme's light accent (AdaptLens changed something) and
+"you" colour (you did), white text, all ≥ 4.5:1.
+
+**Command box "Beta".** A small grey text label next to "Ask AdaptLens", and a
+line in the dashboard's About: it understands more ways of asking as example
+phrases are added.
+
+**more-contrast.** The owner's five contrast phrases moved out of bigger-text
+into a new request, `more-contrast` → low-vision mode, learned separately from
+bigger-text in the bandit. "my eyes are tired" was removed from too-bright (it
+pulled read-aloud phrases). Retrained: held-out 0.68, 5-fold 0.65; per request
+in the training output. `ml/intents/examiner.csv` holds the team's 30 examiner
+phrases; training refuses to run if one of them is also a training phrase and
+reports its accuracy separately.
+
+## Feature E — Study sessions (2026-12-19, reduced scope)
+
+**What.** "Start studying" (popup or command box) opens the session's to-do
+list as a card bottom-right. A task is one line, with an optional time at the
+end ("Read chapter 3, 25 min"; "1 h"; no time means 25 minutes). **Start** on a
+task turns focus mode on with its timed session, so the existing countdown card
+shows "Task: Read chapter 3" with **Done** and **Stop focus session**. Done
+checks the task off and a small card offers the next unfinished task ("Start
+next"). Stop ends the timer and keeps the task. When the time runs out, a card
+asks "Is it done?" (Done / Keep it for later). Unfinished tasks stay for next
+time. Long pages remember the reading position and offer "Continue where you
+left off", with or without a session.
+
+**Scope change.** On 19 Dec the owner reduced E: the session summary, the
+highlight export and the insights page were dropped (README, Future work). They
+had been built; they were removed, not hidden, so no dead code ships.
+
+**Why reuse focus mode.** One timer, one Stop button: whatever ends focus mode
+(Stop, the timer, End session in the popup) stops the task's timer at once
+(`checkStudyFocus` runs on every adaptation change).
+
+**Accessibility.** The list is a real list (`ul` labelled "Tasks") of native
+checkboxes whose names are the task ("Read chapter 3, 25 minutes"); Start and
+Remove buttons are named with the task ("Start: Read chapter 3"). The card
+keeps focus on the same control when it redraws. The countdown card has a
+polite live region that says "Read chapter 3: timer started, 25 minutes left."
+and then only "10 minutes left", "5 minutes left", "1 minute left"; the
+`role="timer"` element itself is not live, so a screen reader is not read the
+time every second. The nudge and next-task cards are polite live regions; the
+next-task card moves focus to its first button because the reader just pressed
+Done.
+
+### The drift score, in plain words
+
+The focus coach runs only in the tab where the task was started, and only while
+a task's timer runs. Once a second it takes signals AdaptLens already measured
+for M4 (no new sensing) and asks: "does this look like the reader has wandered
+off?" (`src/intelligence/drift.ts`, a pure function with unit tests):
+
+    raw = max(return, 0.35 × switches + 0.2 × hidden + 0.2 × idle + 0.25 × stall)
+
+- *return*: the tab has just come back into view after being away. 5 s away
+  counts 0, 15 s or more counts 1. Coming back after a stretch away is the
+  clearest sign on its own, so it is not averaged away by the others (that is
+  the `max`).
+- *switches*: tab switches in the last minute; 3 or more counts 1.
+- *hidden*, *idle*: share of the last minute the tab was hidden, and visible
+  but with no input for 10 s or more.
+- *stall* ("dwell without progress"): visible time since the top-most paragraph
+  on screen last moved further down the page; 1 min counts 0, 3 min counts 1. A
+  dense paragraph can take a minute, so a minute without progress is not drift.
+
+Each part is 0 to 1, so the score is 0 to 1. It is smoothed (60 % this second,
+40 % the last) so one noisy second does not flip it.
+
+**The threshold.** The reader counts as drifting when the smoothed score
+reaches **0.5**, and as back on track when it falls below **0.3** (hysteresis,
+as for struggle in M4: without the gap, a score hovering at 0.5 would flip every
+second). 0.5 means, for example: back after about 10 s away; or three tab
+switches plus half a minute hidden; or three minutes with no progress and some
+idling. Each time drifting starts is one "drift moment".
+
+**The nudge goes through the controller** (`decideNudge` in `controller.ts`),
+with the same bar as a suggestion: benefit = drift score × P(nudge welcome),
+nudge if benefit ≥ 0.35 + 0.4 × interruption cost. P(welcome) is the mean of
+Beta(kept + 2, undone + 1): "Back to it" counts as kept, "Not now" (or Esc) as
+undone, ignoring it as neither. The prior (2/3) says most people who start a
+study session want the coach. After four "Not now" and no "Back to it",
+P(welcome) is 2/7 ≈ 0.29, so even a full drift score (1 × 0.29) is below the
+bar of 0.35: the coach has backed off for this person (unit test). One "Back to
+it" brings it back up. Cooldowns: 2 min after a nudge, 5 min after "Not now";
+at most 4 nudges per task; never while typing, while media plays (it raises
+the cost) or while another AdaptLens card shows. Starting a study session is
+the reader's opt-in, so, like a typed request, the automation level does not
+block the coach.
+
+**"Back to it"** scrolls to the paragraph the reader was on the last time they
+were on track and tints it for a moment with the CSS Custom Highlight API (no
+change to the page's DOM).
+
+**Limits, said plainly.**
+- The weights and the 0.5 / 0.3 threshold are reasoned, not fitted: there was no
+  study data to fit them to. With the team's own sessions they could be tuned.
+- Leaving the tab to look something up *for* the study counts as drifting; the
+  coach cannot tell why the reader left. "Not now" teaches it to nudge less.
+- Thinking hard without scrolling or typing looks like a stall after 1–3 min.
+- One P(welcome) per person, not per task or per kind of page.
+- Only the session's tab is watched; reading the same material in another tab
+  looks like being away.
+
+**Resume reading.** On long pages (3+ screens, 8+ paragraphs) the top-most
+paragraph on screen is saved every 5 s when it changes: its first 60 characters
+with 32 characters of context (the M8 text quote) and how far down the page it
+is. The page is stored as a hash of its address (two 32-bit FNV-1a hashes), so
+the list is not a readable history; it is not encryption. Positions older than
+30 days are dropped, at most 100 are kept, and the dashboard has "Forget
+reading positions". When the page is opened again near the top, a small card
+bottom-right offers "Continue where you left off?"; one click scrolls there.
+Pages repeat their opening words more than highlights do, so among the matches
+with the best context the one nearest the saved place wins.
+
+**Storage.** One key, `study`: the running session (task id, when its timer
+ends, drift moments, nudges), the to-do list (at most 50 tasks, 120 characters
+each, 1–180 minutes), reading positions and the nudge counts. Sanitised on read
+(bad ids, empty tasks and duplicates dropped; a running task that is no longer
+on the list stops), exported, cleared by Delete everything; Reset learning
+clears the nudge counts.
+
+**Latency** (long sample page, 3 runs, from the key press or click to the card
+in the page): command box Enter → to-do list 38–46 ms; Start → countdown card
+46–47 ms; Done → next-task card 26–31 ms. The coach's 1 s tick reads cached
+paragraphs and the sensing summary only.
+
+**Future work.** A summary at the end of a session (time focused, drift
+moments, highlights made) with "Export highlights as notes" as Markdown; an
+insights page; session and break lengths learned from when this reader's focus
+drops.

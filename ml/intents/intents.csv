@@ -1,0 +1,153 @@
+text,intent,language,author
+this is too cluttered,declutter,en,seed
+too much stuff on this page,declutter,en,seed
+there are too many ads,declutter,en,seed
+get rid of the ads,declutter,en,seed
+hide the sidebars,declutter,en,seed
+the page is so busy,declutter,en,seed
+so many pop ups,declutter,en,seed
+remove the distractions,declutter,en,seed
+clean up this page,declutter,en,seed
+too much going on here,declutter,en,seed
+i just want the article,declutter,en,seed
+everything is flashing around the text,declutter,en,seed
+show only the main text,declutter,en,seed
+this page is a mess,declutter,en,seed
+too many boxes and banners,declutter,en,seed
+make the page simpler,declutter,en,seed
+i can't find the actual article,declutter,en,seed
+i can't focus,focus,en,seed
+i keep losing my place,focus,en,seed
+help me concentrate,focus,en,seed
+i keep getting distracted,focus,en,seed
+i lose track of which line i'm on,focus,en,seed
+my eyes keep jumping lines,focus,en,seed
+i can't keep my place in the text,focus,en,seed
+help me follow the lines,focus,en,seed
+i keep rereading the same line,focus,en,seed
+i'm zoning out,focus,en,seed
+help me stay on track,focus,en,seed
+which line was i on,focus,en,seed
+i get lost in long paragraphs,focus,en,seed
+guide my reading,focus,en,seed
+i can't concentrate on this,focus,en,seed
+keep me focused,focus,en,seed
+the lines blur together,focus,en,seed
+make the text bigger,bigger-text,en,seed
+the text is too small,bigger-text,en,seed
+i can't see this,bigger-text,en,seed
+zoom in,bigger-text,en,seed
+bigger font please,bigger-text,en,seed
+increase the font size,bigger-text,en,seed
+the letters are tiny,bigger-text,en,seed
+make everything larger,bigger-text,en,seed
+i need larger text,bigger-text,en,seed
+i can barely read this it's so small,bigger-text,en,seed
+more contrast please,more-contrast,en,seed
+the text is too faint,more-contrast,en,seed
+make it easier to see,bigger-text,en,seed
+the grey text is hard to see,more-contrast,en,seed
+i need high contrast,more-contrast,en,seed
+enlarge the words,bigger-text,en,seed
+the writing is too light,more-contrast,en,seed
+the letters jumble,easier-reading,en,seed
+i'm dyslexic,easier-reading,en,seed
+use a dyslexia friendly font,easier-reading,en,seed
+the lines are too close together,easier-reading,en,seed
+more space between lines,easier-reading,en,seed
+the font is hard to read,easier-reading,en,seed
+spread the text out,easier-reading,en,seed
+the words run together,easier-reading,en,seed
+make the text easier to read,easier-reading,en,seed
+change the font,easier-reading,en,seed
+the lines are too long,easier-reading,en,seed
+more spacing please,easier-reading,en,seed
+letters swap around when i read,easier-reading,en,seed
+this font is tiring,easier-reading,en,seed
+make reading easier,easier-reading,en,seed
+wider letter spacing,easier-reading,en,seed
+the text feels cramped,easier-reading,en,seed
+it's too bright,too-bright,en,seed
+this page hurts my eyes,too-bright,en,seed
+the screen is too bright,too-bright,en,seed
+i have a migraine,too-bright,en,seed
+make it darker,too-bright,en,seed
+the colours are too harsh,too-bright,en,seed
+tone down the colours,too-bright,en,seed
+the white is blinding,too-bright,en,seed
+i get headaches from this page,too-bright,en,seed
+dim the page,too-bright,en,seed
+stop the moving things,too-bright,en,seed
+the animations make me dizzy,too-bright,en,seed
+too much glare,too-bright,en,seed
+calmer colours please,too-bright,en,seed
+the contrast is too harsh,too-bright,en,seed
+turn off the animations,too-bright,en,seed
+read this to me,read-aloud,en,seed
+read it out loud,read-aloud,en,seed
+read aloud,read-aloud,en,seed
+can you read this for me,read-aloud,en,seed
+say it out loud,read-aloud,en,seed
+i want to listen instead,read-aloud,en,seed
+read the selected text,read-aloud,en,seed
+speak this text,read-aloud,en,seed
+read the page to me,read-aloud,en,seed
+i'd rather hear it,read-aloud,en,seed
+play this as audio,read-aloud,en,seed
+text to speech,read-aloud,en,seed
+read this paragraph aloud,read-aloud,en,seed
+listen to this,read-aloud,en,seed
+read for me please,read-aloud,en,seed
+my eyes are tired read it to me,read-aloud,en,seed
+voice read this,read-aloud,en,seed
+explain this,explain,en,seed
+what does this mean,explain,en,seed
+i don't understand this,explain,en,seed
+explain this word,explain,en,seed
+what is this word,explain,en,seed
+define this,explain,en,seed
+make this simpler to understand,explain,en,seed
+what does this sentence mean,explain,en,seed
+i don't get it,explain,en,seed
+explain in simple words,explain,en,seed
+what's the meaning of this,explain,en,seed
+help me understand this paragraph,explain,en,seed
+break this down for me,explain,en,seed
+what is that term,explain,en,seed
+explain the selected text,explain,en,seed
+this word is confusing,explain,en,seed
+put this in plain english,explain,en,seed
+undo,undo,en,seed
+undo that,undo,en,seed
+put it back,undo,en,seed
+that made it worse,undo,en,seed
+go back,undo,en,seed
+i liked it better before,undo,en,seed
+turn that off,undo,en,seed
+no not that,undo,en,seed
+remove that change,undo,en,seed
+cancel that,undo,en,seed
+that's not what i wanted,undo,en,seed
+revert it,undo,en,seed
+switch it back,undo,en,seed
+stop that change,undo,en,seed
+take it away,undo,en,seed
+that didn't help,undo,en,seed
+undo the last change,undo,en,seed
+restore the page,restore,en,seed
+reset everything,restore,en,seed
+turn everything off,restore,en,seed
+make the page normal again,restore,en,seed
+restore this page,restore,en,seed
+remove all changes,restore,en,seed
+clear all adaptations,restore,en,seed
+back to the original page,restore,en,seed
+stop all adaptations here,restore,en,seed
+switch off everything,restore,en,seed
+show the page as it was,restore,en,seed
+undo everything,restore,en,seed
+reset this page,restore,en,seed
+get rid of all the changes,restore,en,seed
+i want the normal page,restore,en,seed
+original page please,restore,en,seed
+turn off all of it,restore,en,seed

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   extensionPage,
   launchExtension,
@@ -24,7 +25,11 @@ test.afterAll(async () => {
   await handle?.context.close();
 });
 
-test.afterEach(() => expectNoExtensionErrors(handle));
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
+  expectNoExtensionErrors(handle);
+});
 
 /** Opens a URL and resolves with true if the content script logged its start message. */
 async function loggedActive(page: Page, url: string, waitMs: number): Promise<boolean> {

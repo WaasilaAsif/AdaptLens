@@ -1,6 +1,7 @@
 // M2: every intervention toggled from the real popup UI, on every sample page.
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   engineOff,
   giveConsent,
@@ -8,6 +9,7 @@ import {
   openPopupFor,
   openSample,
   type ExtensionHandle,
+  pageHtml,
 } from './fixtures';
 
 let handle: ExtensionHandle;
@@ -26,6 +28,8 @@ test.afterAll(async () => {
 
 // Adaptations are saved for all tabs, so each test starts from a clean slate.
 test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
   await handle.worker.evaluate(() => chrome.storage.local.remove('adaptations'));
   expectNoExtensionErrors(handle);
 });
@@ -34,7 +38,6 @@ test.afterEach(async () => {
 const readerDialog = (page: Page) =>
   page.locator('adaptlens-ui[data-adaptlens-host="reader-view"]').getByRole('dialog');
 
-const pageHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
 
 /** A check that the intervention visibly did something on the page. */
 const VISIBLE_EFFECT: Record<string, (page: Page) => Promise<void>> = {

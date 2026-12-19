@@ -66,6 +66,11 @@ export function becauseText(contributors: FeatureName[], basedOnPage: boolean): 
   return joinReasons(contributors.map((name) => REASONS[name]));
 }
 
+/** The "because …" part for help offered before a hard part (feature A): says what makes it hard. */
+export function aheadText(why: string): string {
+  return `a hard part is coming up (${why})`;
+}
+
 export function suggestionText(id: InterventionId): string {
   const name = ADAPTATION_NAMES[id];
   return `Try ${name}? It gives ${ADAPTATION_EFFECTS[id]}.`;
@@ -74,6 +79,13 @@ export function suggestionText(id: InterventionId): string {
 export function appliedText(id: InterventionId, because: string): string {
   const name = ADAPTATION_NAMES[id];
   return `AdaptLens turned on ${name} on this tab because ${because}.`;
+}
+
+/** The toast after a typed request (feature C). Quotes what the user typed, so the link is visible. */
+export function requestedText(id: InterventionId, said: string): string {
+  const name = ADAPTATION_NAMES[id];
+  const quoted = said.length > 60 ? `${said.slice(0, 57)}…` : said;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} is on for this tab, because you asked: "${quoted}".`;
 }
 
 export function acceptedText(id: InterventionId): string {

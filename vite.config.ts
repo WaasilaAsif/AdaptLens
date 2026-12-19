@@ -7,6 +7,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // No <link rel="modulepreload"> tags: in a content script Vite's preload
+    // helper would add them to the host page's <head> when the Explain card is
+    // loaded with import(). AdaptLens never changes a page's DOM, and extension
+    // files load from disk, so preloading gains nothing.
+    modulePreload: false,
     rollupOptions: {
       // The onboarding page is not referenced by the manifest (the service
       // worker opens it on install), so it has to be listed as an extra entry.

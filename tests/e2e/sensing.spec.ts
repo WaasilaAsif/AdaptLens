@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   extensionPage,
   engineOff,
@@ -43,6 +44,8 @@ const storedLabels = () =>
   });
 
 test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
   await setResearch({ debugPanel: false, labellingMode: false, labellingIntervalSec: 60 });
   await handle.worker.evaluate(() => chrome.storage.local.remove('labels'));
   expectNoExtensionErrors(handle);

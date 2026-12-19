@@ -13,6 +13,7 @@ import { HIGHLIGHT_COLOURS } from '../../shared/types';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../../content/interventions/dom';
 import { registerFonts } from '../../content/interventions/fonts';
 import { BASE_CSS, TOKENS_CSS } from '../../content/ui/ui-kit';
+import { onSafeClick } from '../../content/guard';
 
 const BAR = 'selection-toolbar';
 const CARD = 'note-card';
@@ -20,9 +21,9 @@ const CARD = 'note-card';
 const BAR_CSS = TOKENS_CSS + `
   .bar {
     position: fixed; z-index: 2147483647; display: flex; gap: 4px; padding: 4px;
-    background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
   }
-  button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+  button { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 6px; }
 `;
 
 const COLOUR_SWATCH: Record<HighlightColour, string> = {
@@ -38,7 +39,7 @@ const CARD_CSS = BASE_CSS + `
     font-size: 13px; max-height: 5.5em; overflow: auto; }
   label { display: block; font-size: 13px; margin-bottom: 4px; }
   textarea { width: 100%; min-height: 80px; font: inherit; color: var(--ink); background: var(--surface);
-    border: 1px solid var(--rule); border-radius: 10px; padding: 8px; resize: vertical; }
+    border: 1px solid var(--rule); border-radius: 6px; padding: 8px; resize: vertical; }
   textarea:focus-visible { outline: 3px solid var(--lens); outline-offset: 1px; }
   fieldset { border: 0; padding: 0; margin: 10px 0 4px; display: flex; gap: 8px; align-items: center; }
   legend { font-size: 13px; float: left; margin-right: 8px; }
@@ -51,6 +52,8 @@ export interface ToolbarHandlers {
   onNote: () => void;
   /** Left out when read aloud cannot work here (no speech API), so the button is not shown. */
   onReadAloud?: () => void;
+  /** Left out when Explain is switched off (feature B). */
+  onExplain?: () => void;
 }
 
 /** Shows the toolbar above a selection's rectangle (viewport coordinates). */
@@ -68,6 +71,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
     ['Add note', handlers.onNote, 'note-selection'],
   ];
   if (handlers.onReadAloud) actions.push(['Read aloud', handlers.onReadAloud, 'read-aloud-selection']);
+  if (handlers.onExplain) actions.push(['Explain', handlers.onExplain, 'explain-selection']);
   for (const [text, action, testId] of actions) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -75,7 +79,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
     button.dataset.testid = testId;
     // Keep the page's selection: no focus change on mouse down.
     button.addEventListener('mousedown', (event) => event.preventDefault());
-    button.addEventListener('click', () => {
+    onSafeClick(button, text, () => {
       hideToolbar();
       action();
     });
@@ -85,7 +89,7 @@ export function showToolbar(rect: DOMRect, handlers: ToolbarHandlers): void {
   // Above the selection when there is room, otherwise below it; inside the window.
   const height = 42;
   const top = rect.top - height - 8 >= 8 ? rect.top - height - 8 : rect.bottom + 8;
-  const left = Math.min(Math.max(8, rect.left), window.innerWidth - (handlers.onReadAloud ? 310 : 200));
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - bar.offsetWidth - 16);
   bar.style.top = `${Math.round(top)}px`;
   bar.style.left = `${Math.round(left)}px`;
 }
@@ -150,7 +154,7 @@ export function showNoteCard(highlight: PageHighlight, handlers: NoteCardHandler
     swatch.style.background = COLOUR_SWATCH[option];
     swatch.setAttribute('aria-label', option);
     swatch.setAttribute('aria-pressed', String(option === colour));
-    swatch.addEventListener('click', () => {
+    onSafeClick(swatch, `${option} colour`, () => {
       colour = option;
       for (const other of colours.querySelectorAll('.swatch')) other.setAttribute('aria-pressed', String(other === swatch));
     });
@@ -187,7 +191,7 @@ function button(text: string, className: string, testId: string, onClick: () => 
   element.className = className;
   element.textContent = text;
   element.dataset.testid = testId;
-  element.addEventListener('click', onClick);
+  onSafeClick(element, text, onClick, hideNoteCard);
   return element;
 }
 

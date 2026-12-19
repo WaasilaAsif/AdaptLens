@@ -12,17 +12,18 @@ import type {
   ActingBucket,
   ActivityKind,
   AutomationLevel,
+  IntentName,
   InterventionId,
   InterventionOptions,
   SiteCategory,
   StoredUserModel,
 } from '../shared/types';
-import { chooseArm, type ArmChoice, type Random } from '../intelligence/bandit';
+import { chooseArm, chooseForIntent, type ArmChoice, type Random } from '../intelligence/bandit';
 import { shippedClassifier, topContributors } from '../intelligence/classifier';
 import { decide, type Decision } from '../intelligence/controller';
-import { acceptedText, appliedText, becauseText, CATEGORY_NAMES, suggestionText } from '../intelligence/explain';
+import { acceptedText, aheadText, appliedText, becauseText, CATEGORY_NAMES, requestedText, suggestionText } from '../intelligence/explain';
 import { defaultProfileFor } from '../intelligence/rules';
-import { blockAdaptation, recordOutcome } from '../intelligence/user-model';
+import { blockAdaptation, recordIntentOutcome, recordOutcome, type StruggleState } from '../intelligence/user-model';
 import { interventions, activeIds, applyLocally, toggleIntervention } from './interventions/registry';
 import type { Prediction } from './prediction';
 import type { FeatureVector } from './sensing/features';
@@ -30,7 +31,9 @@ import { hideSuggestion, isSuggestionShown, showSuggestion } from './ui/suggesti
 import { hideToast, isToastShown, showToast } from './ui/toast';
 import { isEditable } from './ui/label-prompt';
 import { getShadowHost } from './interventions/dom';
-import { reportError } from './guard';
+import { guarded, reportError } from './guard';
+import { flagOn, flagsOff } from '../shared/flags';
+import { INTERVENTION_IDS } from '../shared/types';
 
 /** An applied adaptation counts as kept once it has stayed on this long. */
 export const KEEP_AFTER_MS = 60_000;
@@ -40,6 +43,8 @@ interface Pending {
   category: SiteCategory;
   bucket: ActingBucket;
   timer: number;
+  /** Set when the user asked for it (feature C): the outcome is learned for this intent. */
+  intent?: IntentName;
 }
 
 /** The last change AdaptLens made on this tab and its explanation (shown in the popup, M6). */
@@ -52,6 +57,8 @@ export interface EngineHooks {
   /** Called after AdaptLens changed the page (badge, SPA observer). */
   afterChange: () => void;
   random?: Random;
+  /** The nearest unread hard section just ahead (hard-parts map), if any. */
+  hardAhead?: () => { score: number; why: string } | null;
 }
 
 let hooks: EngineHooks | null = null;
@@ -91,6 +98,32 @@ export function setAutomationLevel(next: AutomationLevel): void {
   level = next;
   // Lowering the cap takes back an open offer straight away.
   if (next === 'manual') hideSuggestion();
+}
+
+/**
+ * "Restore this page": close the suggestion and the toast, forget the change
+ * waiting to be judged (a panic button is not an "undo" the bandit should
+ * learn from), and hold back for the usual cooldown before acting again.
+ */
+export function engineStandDown(): void {
+  hideSuggestion();
+  hideToast();
+  if (pending) window.clearTimeout(pending.timer);
+  pending = null;
+  lastChange = null;
+  lastActionAt = Date.now();
+}
+
+/** Suggestions were switched off (Developer section): take back what is showing. */
+export function noteSuggestionsOff(): void {
+  hideSuggestion();
+  hideToast();
+}
+
+/** Adaptations switched off by a feature flag: never offered (treated like "already on"). */
+function flaggedOffIds(): InterventionId[] {
+  const off = flagsOff();
+  return INTERVENTION_IDS.filter((id) => off.includes(id));
 }
 
 export function lastEngineDecision(): Decision | null {
@@ -148,10 +181,13 @@ export function optionsFor<K extends InterventionId>(
   return DEFAULT_OPTIONS[id];
 }
 
-/** Saves one learning signal for the bandit. */
-function learn(id: InterventionId, category: SiteCategory, bucket: ActingBucket, outcome: 'kept' | 'undone', block = false): void {
+/**
+ * Saves one learning signal for the bandit: for the struggle context, or, for
+ * a typed request, for that intent (what this reader means by "too cluttered").
+ */
+function learn(id: InterventionId, category: SiteCategory, bucket: ActingBucket, outcome: 'kept' | 'undone', block = false, intent?: IntentName): void {
   updateUserModel((current) => {
-    const next = recordOutcome(current, category, bucket, id, outcome);
+    const next = intent ? recordIntentOutcome(current, intent, id, outcome) : recordOutcome(current, category, bucket, id, outcome);
     return block ? blockAdaptation(next, category, id) : next;
   }).catch((error: unknown) => reportError('could not save what was learned', error));
 }
@@ -159,11 +195,11 @@ function learn(id: InterventionId, category: SiteCategory, bucket: ActingBucket,
 function settlePending(outcome: 'kept' | 'undone' | 'by-timer'): void {
   if (!pending) return;
   window.clearTimeout(pending.timer);
-  const { id, category, bucket } = pending;
+  const { id, category, bucket, intent } = pending;
   pending = null;
   // By the timer: kept if it is still on (the user may have switched it off in the popup).
   const result = outcome === 'by-timer' ? (interventions[id].isActive() ? 'kept' : 'undone') : outcome;
-  learn(id, category, bucket, result);
+  learn(id, category, bucket, result, false, intent);
   log(result, id);
 }
 
@@ -177,54 +213,129 @@ function applyAndExplain(
   category: SiteCategory,
   bucket: ActingBucket,
   text: string,
-  kind: 'applied' | 'accepted',
+  kind: 'applied' | 'accepted' | 'requested',
   reason: string,
-): void {
-  if (!model) return;
+  intent?: IntentName,
+): boolean {
+  if (!model) return false;
   const result = applyLocally(choice.id, optionsFor(choice.id, model));
   if (!result.ok) {
     hooks?.afterChange();
-    learn(choice.id, category, bucket, 'undone'); // it cannot work on this page
-    return;
+    learn(choice.id, category, bucket, 'undone', false, intent); // it cannot work on this page
+    return false;
   }
   settlePending('by-timer');
   lastChange = { id: choice.id, text };
   log(kind, choice.id, reason);
   hooks?.afterChange();
-  pending = { id: choice.id, category, bucket, timer: window.setTimeout(() => settlePending('by-timer'), KEEP_AFTER_MS) };
+  pending = { id: choice.id, category, bucket, intent, timer: window.setTimeout(() => settlePending('by-timer'), KEEP_AFTER_MS) };
   showToast(
     { text, blockLabel: blockLabel(category, 'apply') },
     {
-      onUndo: () => {
+      onUndo: guarded('undo from the explanation', () => {
         toggleIntervention(choice.id, false);
         lastChange = null;
         hooks?.afterChange();
         lastWasRejected = true;
         settlePending('undone');
-      },
-      onBlock: () => {
+      }, () => takeBack(choice.id)),
+      onBlock: guarded('"Don\'t do this again"', () => {
         toggleIntervention(choice.id, false);
         lastChange = null;
         hooks?.afterChange();
         lastWasRejected = true;
         if (pending) window.clearTimeout(pending.timer);
         pending = null;
-        learn(choice.id, category, bucket, 'undone', true);
+        learn(choice.id, category, bucket, 'undone', true, intent);
         log('blocked', choice.id);
-      },
+      }, () => takeBack(choice.id)),
     },
   );
+  return true;
+}
+
+/** If applying or undoing failed half-way: the adaptation is taken off this page and its toast closed. */
+function takeBack(id: InterventionId): void {
+  toggleIntervention(id, false);
+  hideToast();
+  if (lastChange?.id === id) lastChange = null;
+  hooks?.afterChange();
+}
+
+export type RequestResult =
+  | { ok: true; id: InterventionId }
+  | { ok: false; reason: string };
+
+/**
+ * A typed request for an adaptation (feature C), e.g. "this is too
+ * cluttered". Same loop as a prediction: the bandit picks among the
+ * adaptations that answer this intent (learned per intent), the controller
+ * decides (a request is applied: the user asked), and the toast explains and
+ * offers Undo, which the bandit learns from.
+ */
+export function onEngineRequest(
+  intent: IntentName,
+  said: string,
+  context: { category: SiteCategory; struggle: StruggleState },
+  only?: InterventionId,
+  random: Random = Math.random,
+): RequestResult {
+  if (!hooks || !model) return { ok: false, reason: 'AdaptLens is not running on this page.' };
+  const choice = chooseForIntent(model, { intent, category: context.category, active: [...activeIds(), ...flaggedOffIds()], only }, hooks.random ?? random);
+  const decision = decide({
+    level,
+    paused: false, // a paused site never runs the engine
+    struggle: context.struggle,
+    pageDifficulty: null,
+    choice,
+    choiceChangesText: choice ? interventions[choice.id].changesText : false,
+    interruption: {
+      typing: false,
+      ownUiShowing: false,
+      mediaPlaying: false,
+      msSincePageLoad: Date.now() - pageLoadedAt,
+      msSinceLastAction: Date.now() - lastActionAt,
+      lastWasRejected,
+      actionsThisPage,
+    },
+    request: true,
+  });
+  lastDecision = decision;
+  if (decision.kind !== 'apply') return { ok: false, reason: 'That is already on here.' };
+  const picked = decision.choice;
+  const bucket: ActingBucket = context.struggle.bucket === 'struggling' ? 'struggling' : 'maybe';
+  // A request is not an interruption: it doesn't start the cooldown or count toward the page limit.
+  let applied = false;
+  guarded('typed request', () => {
+    applied = applyAndExplain(picked, context.category, bucket, requestedText(picked.id, said), 'requested', `you asked: "${said.slice(0, 80)}"`, intent);
+  }, () => takeBack(picked.id))();
+  return applied ? { ok: true, id: picked.id } : { ok: false, reason: "That doesn't work on this page." };
+}
+
+/** Undoes the last change AdaptLens made on this tab, as the toast's Undo would ("undo" typed). */
+export function undoLastChange(): InterventionId | null {
+  const change = lastEngineChange();
+  if (!change) return null;
+  toggleIntervention(change.id, false);
+  lastChange = null;
+  hideToast();
+  hooks?.afterChange();
+  lastWasRejected = true;
+  if (pending?.id === change.id) settlePending('undone');
+  return change.id;
 }
 
 /** Runs the loop once for a new prediction (every 5 s, and once on load). */
 export function onEnginePrediction(prediction: Prediction, vector: FeatureVector | null, random: Random = Math.random): Decision | null {
   if (!hooks || !model) return null;
+  if (!flagOn('suggestions')) return null;
   if (location.href !== pageHref) newPage();
 
   const category = prediction.category.category;
   const bucket: ActingBucket = prediction.struggle.bucket === 'struggling' ? 'struggling' : 'maybe';
-  const choice = chooseArm(model, { category, bucket, active: activeIds() }, hooks.random ?? random);
+  const choice = chooseArm(model, { category, bucket, active: [...activeIds(), ...flaggedOffIds()] }, hooks.random ?? random);
   const now = Date.now();
+  const ahead = hooks.hardAhead?.() ?? null;
   const decision = decide({
     level,
     paused: false, // a paused site never runs the engine
@@ -241,6 +352,7 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
       lastWasRejected,
       actionsThisPage,
     },
+    hardAhead: ahead,
   });
   lastDecision = decision;
   if (decision.kind === 'wait') return decision;
@@ -249,11 +361,17 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
   lastWasRejected = false;
   actionsThisPage += 1;
   const { basedOnPage } = decision;
-  const because = becauseText(vector && !basedOnPage ? topContributors(shippedClassifier(), vector.raw) : [], basedOnPage);
+  const because =
+    decision.basis === 'ahead' && ahead
+      ? aheadText(ahead.why)
+      : becauseText(vector && !basedOnPage ? topContributors(shippedClassifier(), vector.raw) : [], basedOnPage);
   const picked = decision.choice;
 
   if (decision.kind === 'apply') {
-    applyAndExplain(picked, category, bucket, appliedText(picked.id, because), 'applied', because);
+    // Not started by the reader, so a failure is only logged (no notice), and the page is put back.
+    guarded('automatic change', applyAndExplain, () => takeBack(picked.id), { quiet: true })(
+      picked, category, bucket, appliedText(picked.id, because), 'applied', because,
+    );
     return decision;
   }
 
@@ -262,7 +380,11 @@ export function onEnginePrediction(prediction: Prediction, vector: FeatureVector
     { text: suggestionText(picked.id), because: because.charAt(0).toUpperCase() + because.slice(1), blockLabel: blockLabel(category, 'suggest') },
     {
       // Accepting is a good sign, but the real test is whether it stays on.
-      onAccept: () => applyAndExplain(picked, category, bucket, acceptedText(picked.id), 'accepted', because),
+      onAccept: guarded(
+        'turning on a suggestion',
+        () => applyAndExplain(picked, category, bucket, acceptedText(picked.id), 'accepted', because),
+        () => takeBack(picked.id),
+      ),
       onDismiss: () => {
         lastWasRejected = true;
         learn(picked.id, category, bucket, 'undone');

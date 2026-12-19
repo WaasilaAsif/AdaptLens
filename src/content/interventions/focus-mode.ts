@@ -11,12 +11,16 @@ import {
   clearRootFlag,
   ensureShadowRoot,
   ensureStyle,
+  getShadowHost,
   isOwnNode,
   removeShadowHost,
   removeStyle,
   setRootFlag,
 } from './dom';
 import { registerFonts, UI_FONT } from './fonts';
+import { onSafeClick } from '../guard';
+import { TOKENS_CSS } from '../ui/ui-kit';
+import { timeAnnouncement } from '../../features/study/notes';
 
 const KEY = 'focus';
 const HIDE = 'data-adaptlens-hide';
@@ -234,32 +238,52 @@ function widenMainColumn(main: Element | null): void {
 let sessionTimer: number | undefined;
 /** End time of the running countdown; 0 = none. */
 let sessionEndsAt = 0;
+/** A study task (feature E) whose timer this is: shown on the card, with a Done button. */
+export interface SessionTask {
+  text: string;
+  onDone: () => void;
+}
+let sessionTask: SessionTask | null = null;
 
-const TIMER_CSS = `
-:host { all: initial; }
+/** Shows the study task on the countdown card ("Task: Read chapter 3" and Done), or the usual card. */
+export function setSessionTask(task: SessionTask | null): void {
+  const same = task?.text === sessionTask?.text;
+  sessionTask = task;
+  const shadow = getShadowHost(TIMER_HOST)?.shadowRoot;
+  if (!shadow) return;
+  const label = shadow.querySelector<HTMLElement>('.label');
+  if (label) label.textContent = sessionTask ? `Task: ${sessionTask.text}` : 'Focus session';
+  if (!same) renderDone(shadow);
+}
+
+function renderDone(shadow: ShadowRoot): void {
+  shadow.querySelector('.done')?.remove();
+  if (!sessionTask) return;
+  const done = document.createElement('button');
+  done.type = 'button';
+  done.className = 'done';
+  done.textContent = 'Done';
+  done.setAttribute('aria-label', `Done: ${sessionTask.text}`);
+  done.dataset.testid = 'task-done';
+  const onDone = sessionTask.onDone;
+  onSafeClick(done, 'Task done', onDone);
+  shadow.querySelector('.stop')!.before(done);
+}
+
+const TIMER_CSS = TOKENS_CSS + `
 .timer { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
   display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px;
-  font: 15px/1.3 ${UI_FONT}; color: #1c2333; background: #ffffff;
-  border: 1px solid #d6dae4; border-radius: 16px; box-shadow: 0 8px 24px rgb(28 35 51 / 0.18); }
+  font: 15px/1.3 ${UI_FONT}; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow); }
 svg { width: 36px; height: 36px; flex: none; transform: rotate(-90deg); }
-.track { stroke: #e7e3fb; }
-.left { stroke: #4b36c4; transition: stroke-dashoffset 1s linear; }
+.track { stroke: var(--lens-soft-hover); }
+.left { stroke: var(--lens); transition: stroke-dashoffset 1s linear; }
 .text { display: grid; }
-.label { font-size: 12px; color: #545c6e; }
+.label { font-size: 12px; color: var(--muted); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .time { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-button { font: inherit; font-size: 14px; color: #4b36c4; background: #efecfd; border: 0;
-  border-radius: 10px; padding: 8px 12px; cursor: pointer; }
-button:hover { background: #e2ddfb; }
-button:focus-visible { outline: 3px solid #4b36c4; outline-offset: 2px; }
-@media (prefers-color-scheme: dark) {
-  .timer { color: #e9ebf2; background: #1e2330; border-color: #3a4152; }
-  .label { color: #aab1c2; }
-  .track { stroke: #33384a; }
-  .left { stroke: #a99bff; }
-  button { color: #e9e5ff; background: #3b3366; }
-  button:hover { background: #4a4080; }
-  button:focus-visible { outline-color: #a99bff; }
-}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.buttons { display: flex; gap: 6px; }
+button { font-size: 14px; padding: 8px 12px; }
 @media (prefers-reduced-motion: reduce) { .left { transition: none; } }`;
 
 const RING = 2 * Math.PI * 15;
@@ -269,6 +293,11 @@ function formatRemaining(milliseconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function formatMinutes(milliseconds: number): string {
+  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
 function stopSession(): void {
@@ -287,25 +316,38 @@ function startSession(endsAt: number, minutes: number): void {
 
   const shadow = ensureShadowRoot(TIMER_HOST);
   shadow.innerHTML = `<style>${TIMER_CSS}</style>
-<div class="timer">
+<div class="timer al">
   <svg viewBox="0 0 36 36" aria-hidden="true">
     <circle class="track" cx="18" cy="18" r="15" fill="none" stroke-width="4"></circle>
     <circle class="left" cx="18" cy="18" r="15" fill="none" stroke-width="4" stroke-linecap="round"
       stroke-dasharray="${RING}"></circle>
   </svg>
   <div class="text">
-    <span class="label" aria-hidden="true">Focus session</span>
-    <span class="time" role="timer" aria-label="Focus session time left"></span>
+    <span class="label"></span>
+    <span class="time" role="timer" aria-label="Time left"></span>
   </div>
-  <button type="button">Stop focus session</button>
+  <span class="sr" aria-live="polite" data-testid="timer-announce"></span>
+  <div class="buttons"><button type="button" class="stop">Stop focus session</button></div>
 </div>`;
+  shadow.querySelector<HTMLElement>('.label')!.textContent = sessionTask ? `Task: ${sessionTask.text}` : 'Focus session';
+  renderDone(shadow);
+  const announce = shadow.querySelector<HTMLElement>('.sr')!;
   const display = shadow.querySelector<HTMLElement>('.time')!;
   const ring = shadow.querySelector<SVGCircleElement>('.left')!;
-  shadow.querySelector('button')!.addEventListener('click', () => endFocus());
+  // If ending fails, focus mode is still removed from this page (no stuck timer).
+  onSafeClick(shadow.querySelector('.stop')!, 'Stop focus session', endFocus, () => focusMode.undo());
   const total = Math.max(1, minutes) * 60_000;
+  // Screen readers hear the timer start and a few milestones, politely, never every second.
+  let previous = endsAt - Date.now();
+  window.setTimeout(() => {
+    announce.textContent = `${sessionTask ? sessionTask.text : 'Focus session'}: timer started, ${formatMinutes(previous)} left.`;
+  }, 100);
 
   const tick = () => {
     const remaining = endsAt - Date.now();
+    const said = timeAnnouncement(previous, remaining);
+    if (said) announce.textContent = said;
+    previous = remaining;
     // Screen readers and tests read "Focus: 14:59 left"; sighted users see the ring and the time.
     display.textContent = `Focus: ${formatRemaining(remaining)} left`;
     ring.style.strokeDashoffset = String(RING * (1 - Math.min(1, Math.max(0, remaining) / total)));

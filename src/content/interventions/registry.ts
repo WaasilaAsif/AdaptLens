@@ -8,6 +8,8 @@ import type {
 } from '../../shared/types';
 import { INTERVENTION_IDS, SHARED_IDS } from '../../shared/types';
 import { mergeOptions, type Intervention } from './contract';
+import { flagOn } from '../../shared/flags';
+import { CALM_FAILURE, reportError, safely } from '../guard';
 import { focusMode } from './focus-mode';
 import { lowVision } from './low-vision';
 import { migraineMode } from './migraine';
@@ -42,16 +44,27 @@ const localIds = new Set<InterventionId>();
 /** Turns one intervention on (with optional partial options) or off. */
 export function toggleIntervention(id: InterventionId, on: boolean, rawOptions?: unknown): ApplyResult {
   if (!on) {
-    interventions[id].undo();
     localIds.delete(id);
-    return { ok: true };
+    try {
+      interventions[id].undo();
+      return { ok: true };
+    } catch (error) {
+      reportError(`could not switch off ${id}`, error);
+      return { ok: false, reason: CALM_FAILURE };
+    }
+  }
+  // Switched off in the Developer section (demo phase): never applied, from anywhere.
+  if (!flagOn(id)) {
+    interventions[id].undo();
+    return { ok: false, reason: 'This adaptation is switched off for now.' };
   }
   try {
     return applyWithOptions(id, rawOptions);
   } catch (error) {
-    // A page we cannot handle must never be left half-changed.
-    interventions[id].undo();
-    return { ok: false, reason: `Could not apply: ${String(error)}` };
+    // A page we cannot handle must never be left half-changed: undo what apply() did so far.
+    reportError(`could not apply ${id}`, error);
+    safely(`could not undo ${id} after a failed apply`, () => interventions[id].undo());
+    return { ok: false, reason: CALM_FAILURE };
   }
 }
 
@@ -92,7 +105,8 @@ export function refreshActive(): void {
 }
 
 export function undoAll(): void {
-  for (const id of INTERVENTION_IDS) interventions[id].undo();
+  // Each one on its own: one failing undo must not leave the others on the page.
+  for (const id of INTERVENTION_IDS) safely(`could not undo ${id}`, () => interventions[id].undo());
   localIds.clear();
 }
 
@@ -105,7 +119,7 @@ export function undoAll(): void {
 export function syncWithSaved(saved: Partial<InterventionOptions>): void {
   for (const id of SHARED_IDS) {
     const options = saved[id];
-    if (options !== undefined) {
+    if (options !== undefined && flagOn(id)) {
       // Saved for all tabs now: it is the user's choice, no longer a local one.
       localIds.delete(id);
       toggleIntervention(id, true, options);

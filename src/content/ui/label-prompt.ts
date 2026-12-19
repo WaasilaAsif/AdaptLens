@@ -3,7 +3,7 @@
 // "Is this section hard to read?". A Yes/No answer is stored with the feature
 // vector of that moment, giving the labelled pilot data the classifier (M4) is
 // trained on. Nothing leaves the device; the dashboard exports it as JSON.
-import { reportError } from '../guard';
+import { onSafeClick, reportError } from '../guard';
 import { FEATURE_VERSION } from '../../shared/feature-schema';
 import { addLabel } from '../../shared/storage';
 import type { InterventionId, LabelledSample } from '../../shared/types';
@@ -80,7 +80,7 @@ const CSS = TOKENS_CSS + `
   .prompt {
     position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
     width: min(320px, calc(100vw - 32px)); padding: 14px 16px;
-    background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
   }
   :host-context(html[data-adaptlens-focus-timer]) .prompt { bottom: 84px; }
   h2 { font-size: 16px; margin: 0 0 4px; }
@@ -119,7 +119,7 @@ function button(text: string, className: string, onClick: () => void): HTMLButto
   element.type = 'button';
   element.className = className;
   element.textContent = text;
-  element.addEventListener('click', onClick);
+  onSafeClick(element, text, onClick, close);
   return element;
 }
 

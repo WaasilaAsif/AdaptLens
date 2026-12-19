@@ -1,5 +1,7 @@
 // Types shared by the content script, service worker and extension pages.
 import type { ReadAloudSettings } from '../features/read-aloud/settings';
+import type { FeatureFlags } from './flags';
+import type { ColourMode, ThemeId } from './theme';
 
 /** How much initiative the user lets AdaptLens take (the "automation cap"). */
 export type AutomationLevel = 'manual' | 'suggest' | 'automatic';
@@ -36,6 +38,10 @@ export interface Settings {
   labellingIntervalSec: number;
   /** Shows the small Highlight / Add note toolbar when text is selected (M8). */
   selectionToolbar: boolean;
+  /** AdaptLens's own look (demo phase): one of three themes. */
+  theme: ThemeId;
+  /** Light (default), dark, or follow the operating system. */
+  colourMode: ColourMode;
 }
 
 /** Everything AdaptLens keeps in chrome.storage.local, by key. Grows each milestone. */
@@ -56,6 +62,63 @@ export interface StorageShape {
   annotations: Annotations;
   /** Read-aloud speed, pitch and voice (M8.5). */
   readAloud: ReadAloudSettings;
+  /** Feature switches for the demo phase (see shared/flags.ts). */
+  featureFlags: FeatureFlags;
+  /** Command box: recent actions and phrases confirmed with "Did you mean…?" (feature C). */
+  commands: CommandMemory;
+  /** Study sessions: the running session, the to-do list, reading positions, nudge learning (feature E). */
+  study: StudyMemory;
+}
+
+// ---------------------------------------------------------------------------
+// Study mode (feature E). Kept on this device; reading positions hold a hash of
+// the page address (not the address) and a few words to find the place again.
+
+/** One line of the session's to-do list. */
+export interface StudyTask {
+  id: string;
+  /** e.g. "Read chapter 3". */
+  text: string;
+  /** Its timer in minutes, or null for the default length. */
+  minutes: number | null;
+  done: boolean;
+  /** ms since 1970. */
+  createdAt: number;
+}
+
+/** A study session in progress. Times are ms since 1970. */
+export interface StudySession {
+  id: string;
+  startedAt: number;
+  /** Hash of the page the session was started on: the focus coach watches that tab. */
+  page: string;
+  /** The task whose timer runs now, or null between tasks. */
+  taskId: string | null;
+  /** When the running task's timer ends (0 between tasks). */
+  taskEndsAt: number;
+  driftMoments: number;
+  nudges: number;
+}
+
+/** Where the reader was on a long page: found again with the M8 text-quote anchor. */
+export interface ReadingPosition {
+  /** Hash of origin + path + query. */
+  page: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  /** How far down the page, 0–1. */
+  progress: number;
+  at: number;
+}
+
+export interface StudyMemory {
+  active: StudySession | null;
+  /** The to-do list: unfinished tasks stay for next time. */
+  tasks: StudyTask[];
+  positions: ReadingPosition[];
+  /** "Back to it" (kept) and "Not now" (undone) on the focus coach's nudge. */
+  nudge: { kept: number; undone: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -115,6 +178,7 @@ export type ActivityKind =
   | 'suggested' // offered with the suggestion card
   | 'applied' // switched on by itself (automatic level)
   | 'accepted' // the user clicked "Turn on" on a suggestion
+  | 'requested' // the user asked for it in the command box (feature C)
   | 'dismissed' // "Not now" / Escape
   | 'undone' // Undo, or switched off within a minute
   | 'kept' // still on a minute later
@@ -157,6 +221,10 @@ export type ActingBucket = 'maybe' | 'struggling';
 /** Where an outcome was learned: kind of site and how much the reader was struggling. */
 export type ContextKey = `${SiteCategory}/${ActingBucket}`;
 
+/** How much the Explain card says (feature B): learned per kind of site. */
+export type ExplainDepth = 'simple' | 'normal' | 'detailed';
+export const EXPLAIN_DEPTHS: readonly ExplainDepth[] = ['simple', 'normal', 'detailed'];
+
 export interface StoredUserModel {
   version: 2;
   traits: Trait[];
@@ -170,6 +238,60 @@ export interface StoredUserModel {
    * that adaptation itself, on every tab.
    */
   options: Partial<InterventionOptions>;
+  /**
+   * Explain card (feature B): how often each depth was kept or switched away
+   * from, per kind of site. Optional so older stored models stay valid.
+   */
+  explainDepth?: Partial<Record<SiteCategory, Partial<Record<ExplainDepth, PreferenceCounts>>>>;
+  /**
+   * Typed requests (feature C): for a request like "too cluttered", which
+   * adaptation this user kept or undid. Optional, present once learned.
+   */
+  intentPrefs?: Partial<Record<IntentName, Partial<Record<InterventionId, PreferenceCounts>>>>;
+}
+
+/** What a typed request asks for (feature C). The classifier is in intelligence/intents.ts. */
+export type IntentName =
+  | 'declutter'
+  | 'focus'
+  | 'bigger-text'
+  | 'more-contrast'
+  | 'easier-reading'
+  | 'too-bright'
+  | 'read-aloud'
+  | 'explain'
+  | 'undo'
+  | 'restore';
+
+export const INTENT_NAMES: readonly IntentName[] = [
+  'declutter',
+  'focus',
+  'bigger-text',
+  'more-contrast',
+  'easier-reading',
+  'too-bright',
+  'read-aloud',
+  'explain',
+  'undo',
+  'restore',
+];
+
+/**
+ * A phrase the user typed and then confirmed with "Did you mean…?": a new
+ * labelled example for training (ml/train_intents.py reads the export).
+ */
+export interface IntentExample {
+  text: string;
+  intent: IntentName;
+  /** ISO date-time. */
+  at: string;
+}
+
+/** The command box's memory (feature C): recently used actions and confirmed examples. */
+export interface CommandMemory {
+  /** Command ids, most recent first. */
+  recent: string[];
+  examples: IntentExample[];
 }
 
 /**

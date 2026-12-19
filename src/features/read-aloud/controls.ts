@@ -49,7 +49,7 @@ const CSS = `
   .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; flex: 1 1 120px; }
   label > div { color: var(--muted); }
-  select { font: inherit; min-height: 36px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--rule);
+  select { font: inherit; min-height: 36px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--rule);
     background: var(--surface); color: var(--ink); }
   select:focus-visible { outline: 3px solid var(--lens); outline-offset: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -10,6 +10,7 @@ import type { Decision } from '../../intelligence/controller';
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 import { registerFonts } from '../interventions/fonts';
 import { TOKENS_CSS } from './ui-kit';
+import { onSafeClick } from '../guard';
 
 const KEY = 'debug-panel';
 
@@ -19,7 +20,7 @@ const CSS = TOKENS_CSS + `
   .panel {
     position: fixed; right: 12px; top: 12px; z-index: 2147483646;
     width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 140px); overflow: auto;
-    font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px;
+    font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
     box-shadow: var(--shadow); padding: 10px 12px;
   }
   header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -32,10 +33,23 @@ const CSS = TOKENS_CSS + `
   .bar { width: 70px; height: 6px; background: var(--lens-soft); border-radius: 3px; overflow: hidden; }
   .bar > span { display: block; height: 100%; background: var(--lens); }
   .meta { margin: 4px 0 0; color: var(--muted); }
-  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; padding: 8px; background: var(--lens-soft); border-radius: 10px; }
+  dl.prediction { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; padding: 8px; background: var(--lens-soft); border-radius: 6px; }
   dl.prediction dt { font-weight: 700; }
   dl.prediction dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .hard { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
+  .hard h3 { font-size: 12px; margin: 0 0 4px; }
+  .hard ol { margin: 0; padding: 0 0 0 18px; }
+  .hard li { margin: 2px 0; }
+  .hard button { background: transparent; padding: 2px 4px; min-height: 24px; text-align: left; text-decoration: underline; color: var(--ink); }
+  .hard button:hover { background: var(--lens-soft); }
+  .hard .read { color: var(--muted); }
 `;
+
+/** One hard section as the panel lists it (hard-parts map, feature A). */
+export interface PanelHardPart {
+  why: string;
+  read: boolean;
+}
 
 function formatValue(value: number): string {
   if (!Number.isFinite(value)) return '–';
@@ -60,7 +74,7 @@ function build(root: ShadowRoot): void {
   close.type = 'button';
   close.textContent = 'Close';
   close.setAttribute('aria-label', 'Close the AdaptLens debug panel');
-  close.addEventListener('click', () => {
+  onSafeClick(close, 'Close', () => {
     hideDebugPanel();
     void updateSettings({ debugPanel: false });
   });
@@ -109,8 +123,46 @@ function build(root: ShadowRoot): void {
     body.append(row);
   }
   table.append(body);
-  panel.append(header, meta, prediction, table);
+
+  // The hard-parts map as a list: the same sections as the marks at the right edge.
+  const hard = document.createElement('section');
+  hard.className = 'hard';
+  hard.setAttribute('aria-labelledby', 'hard-title');
+  const hardTitle = document.createElement('h3');
+  hardTitle.id = 'hard-title';
+  hardTitle.textContent = 'Hard parts';
+  const hardEmpty = document.createElement('p');
+  hardEmpty.className = 'meta';
+  hardEmpty.dataset.testid = 'hard-parts-empty';
+  hardEmpty.textContent = 'None found on this page.';
+  const hardList = document.createElement('ol');
+  hardList.dataset.testid = 'hard-parts-list';
+  hard.append(hardTitle, hardEmpty, hardList);
+
+  panel.append(header, meta, prediction, hard, table);
   root.append(style, panel);
+}
+
+/** Lists the hard sections; each button takes the reader there. Does nothing when the panel is hidden. */
+export function updateDebugHardParts(parts: readonly PanelHardPart[], onGo: (index: number) => void): void {
+  const root = getShadowHost(KEY)?.shadowRoot;
+  const list = root?.querySelector<HTMLOListElement>('[data-testid="hard-parts-list"]');
+  const empty = root?.querySelector<HTMLElement>('[data-testid="hard-parts-empty"]');
+  if (!list || !empty) return;
+  empty.hidden = parts.length > 0;
+  list.replaceChildren(
+    ...parts.map((part, index) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = part.read ? `${part.why} (read)` : part.why;
+      if (part.read) button.classList.add('read');
+      button.setAttribute('aria-label', `Go to hard part ${index + 1}: ${part.why}${part.read ? ', read' : ''}`);
+      onSafeClick(button, 'Go to hard part', () => onGo(index));
+      item.append(button);
+      return item;
+    }),
+  );
 }
 
 export function showDebugPanel(): void {

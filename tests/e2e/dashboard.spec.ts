@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   engineOff,
   expectNoExtensionErrors,
   extensionPage,
@@ -27,7 +28,11 @@ test.afterAll(async () => {
   await handle?.context.close();
 });
 
-test.afterEach(() => expectNoExtensionErrors(handle));
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
+  expectNoExtensionErrors(handle);
+});
 
 const stored = <T,>(key: string) =>
   handle.worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? null, key) as Promise<T | null>;
@@ -181,4 +186,29 @@ test('delete everything wipes all data, undoes every tab and returns to setup', 
   // Leave the browser set up for any later test.
   await giveConsent(handle);
   await patchSettings(handle, { automationLevel: 'manual' });
+});
+
+test('the On-device AI line says whether Chrome\'s model can run here (feature B step 0)', async () => {
+  // The dashboard checks this whether or not AdaptLens is set up (the test before deleted everything).
+  const dashboard = await handle.context.newPage();
+  await dashboard.goto(extensionPage(handle.extensionId, 'dashboard'));
+  const status = dashboard.getByTestId('ai-status');
+  // Never stuck on "Checking…": the check has a 3 s limit.
+  await expect(status).not.toHaveAttribute('data-state', 'checking', { timeout: 5000 });
+  const state = await status.getAttribute('data-state');
+  console.log(`On-device AI in Playwright's Chromium: ${state} — ${await status.textContent()}`);
+  expect(['no-api', 'unavailable', 'downloadable', 'downloading', 'available', 'error']).toContain(state);
+  // The download button only appears when Chrome says the model can be downloaded.
+  await expect(dashboard.getByTestId('ai-download')).toHaveCount(state === 'downloadable' ? 1 : 0);
+  await dashboard.close();
+});
+
+test('About credits WordNet and links its licence inside the extension', async () => {
+  const dashboard = await handle.context.newPage();
+  await dashboard.goto(extensionPage(handle.extensionId, 'dashboard'));
+  await expect(dashboard.getByTestId('about')).toContainText('WordNet 3.1, © 2011 Princeton University');
+  const href = await dashboard.getByTestId('wordnet-licence').getAttribute('href');
+  const licence = await dashboard.evaluate(async (url) => (await fetch(url!)).text(), href);
+  expect(licence).toContain('WordNet 3.1 Copyright 2011 by Princeton University');
+  await dashboard.close();
 });

@@ -3,6 +3,7 @@
 // reloaded while pages are open (that test runs last: it restarts the extension).
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   engineOff,
   expectNoExtensionErrors,
   giveConsent,
@@ -12,6 +13,7 @@ import {
   SAMPLES,
   tabIdOf,
   type ExtensionHandle,
+  adaptationMarkers,
 } from './fixtures';
 
 let handle: ExtensionHandle;
@@ -29,9 +31,14 @@ test.afterAll(async () => {
   await handle?.context.close();
 });
 
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
+});
+
 const zoomOf = (page: Page) => page.evaluate(() => Math.round(window.devicePixelRatio * 100) / 100);
-const markers = (page: Page) =>
-  page.evaluate(() => (document.documentElement.outerHTML.match(/data-adaptlens[\w-]*|<adaptlens-ui/g) ?? []).length);
+// Leaves out only the hard-parts rail (fixtures.ts PAGE_UI_HOSTS): it is no adaptation.
+const markers = adaptationMarkers;
 
 async function toggle(page: Page, id: string, on: boolean, options?: Record<string, unknown>) {
   const tabId = await tabIdOf(handle, page);

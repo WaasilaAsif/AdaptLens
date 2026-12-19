@@ -1,13 +1,19 @@
 // Typed helpers over chrome.storage.local. All AdaptLens data lives here, on the device.
 import {
+  EXPLAIN_DEPTHS,
   FLAG_ISSUES,
   HIGHLIGHT_COLOURS,
+  INTENT_NAMES,
   INTERVENTION_IDS,
   SITE_CATEGORIES,
   TRAITS,
   type ActivityEvent,
+  type CommandMemory,
+  type IntentExample,
+  type IntentName,
   type Annotations,
   type ElementFlag,
+  type ExplainDepth,
   type FlagIssue,
   type HighlightColour,
   type PageHighlight,
@@ -21,9 +27,15 @@ import {
   type SiteCategory,
   type StorageShape,
   type StoredUserModel,
+  type StudyMemory,
+  type StudySession,
+  type StudyTask,
+  type ReadingPosition,
   type Trait,
 } from './types';
 import { DEFAULT_READ_ALOUD, sanitiseReadAloud, type ReadAloudSettings } from '../features/read-aloud/settings';
+import { ALL_ON, sanitiseFlags, type FeatureFlags } from './flags';
+import { DEFAULT_MODE, DEFAULT_THEME, isColourMode, isThemeId } from './theme';
 
 export const DEFAULT_SETTINGS: Settings = {
   consented: false,
@@ -33,6 +45,8 @@ export const DEFAULT_SETTINGS: Settings = {
   labellingMode: false,
   labellingIntervalSec: 60,
   selectionToolbar: true,
+  theme: DEFAULT_THEME,
+  colourMode: DEFAULT_MODE,
 };
 
 const DEFAULTS: StorageShape = {
@@ -43,6 +57,9 @@ const DEFAULTS: StorageShape = {
   activity: [],
   annotations: { highlights: [], flags: [] },
   readAloud: DEFAULT_READ_ALOUD,
+  featureFlags: ALL_ON,
+  commands: { recent: [], examples: [] },
+  study: { active: null, tasks: [], positions: [], nudge: { kept: 0, undone: 0 } },
 };
 
 /** Every key AdaptLens stores (for export). */
@@ -97,10 +114,13 @@ export async function exportAllData(now = new Date()): Promise<DataExport> {
   const userModel = migrateUserModel(data.userModel);
   const annotations = sanitiseAnnotations(data.annotations);
   const readAloud = sanitiseReadAloud(data.readAloud);
+  const featureFlags = sanitiseFlags(data.featureFlags);
+  const commands = sanitiseCommands(data.commands);
+  const study = sanitiseStudy(data.study);
   return {
     format: DATA_EXPORT_FORMAT,
     exportedAt: now.toISOString(),
-    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud },
+    data: { ...(data as StorageShape), settings, userModel, annotations, readAloud, featureFlags, commands, study },
   };
 }
 
@@ -139,6 +159,8 @@ export function sanitiseSettings(stored: unknown): Settings {
       : [],
     debugPanel: pick('debugPanel', (v) => typeof v === 'boolean'),
     labellingMode: pick('labellingMode', (v) => typeof v === 'boolean'),
+    theme: pick('theme', isThemeId),
+    colourMode: pick('colourMode', isColourMode),
     labellingIntervalSec: pick('labellingIntervalSec', (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1),
     selectionToolbar: pick('selectionToolbar', (v) => typeof v === 'boolean'),
   };
@@ -192,6 +214,11 @@ export async function setAdaptation<K extends InterventionId>(
   if (options === null) delete next[id];
   else next[id] = options;
   await setItem('adaptations', next);
+}
+
+/** "Restore this page": every adaptation off, in every tab (like switching each off in the popup). */
+export async function clearAdaptations(): Promise<void> {
+  await setItem('adaptations', {});
 }
 
 export function onAdaptationsChanged(
@@ -281,7 +308,39 @@ export function migrateUserModel(stored: unknown): StoredUserModel {
     }
   }
 
-  return { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
+  const explainDepth: NonNullable<StoredUserModel['explainDepth']> = {};
+  if (isRecord(raw.explainDepth)) {
+    for (const category of SITE_CATEGORIES) {
+      const depths = raw.explainDepth[category];
+      if (!isRecord(depths)) continue;
+      const clean: Partial<Record<ExplainDepth, PreferenceCounts>> = {};
+      for (const depth of EXPLAIN_DEPTHS) {
+        const counts = depths[depth];
+        if (isRecord(counts)) clean[depth] = { kept: countOrZero(counts.kept), undone: countOrZero(counts.undone) };
+      }
+      if (Object.keys(clean).length > 0) explainDepth[category] = clean;
+    }
+  }
+
+  const intentPrefs: NonNullable<StoredUserModel['intentPrefs']> = {};
+  if (isRecord(raw.intentPrefs)) {
+    for (const intent of INTENT_NAMES) {
+      const arms = raw.intentPrefs[intent];
+      if (!isRecord(arms)) continue;
+      const clean: Partial<Record<InterventionId, PreferenceCounts>> = {};
+      for (const id of INTERVENTION_IDS) {
+        const counts = arms[id];
+        if (isRecord(counts)) clean[id] = { kept: countOrZero(counts.kept), undone: countOrZero(counts.undone) };
+      }
+      if (Object.keys(clean).length > 0) intentPrefs[intent] = clean;
+    }
+  }
+
+  const model: StoredUserModel = { version: 2, traits: [...new Set(traits)].sort(), preferences, blocked, options };
+  // Only present once something was learned, so older models keep their exact shape.
+  if (Object.keys(explainDepth).length > 0) model.explainDepth = explainDepth;
+  if (Object.keys(intentPrefs).length > 0) model.intentPrefs = intentPrefs;
+  return model;
 }
 
 export async function getUserModel(): Promise<StoredUserModel> {
@@ -319,8 +378,10 @@ export function onUserModelChanged(listener: (model: StoredUserModel) => void): 
  * user's own answers, changed on their own form.
  */
 export async function resetLearning(): Promise<void> {
-  await updateUserModel((model) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
+  await updateUserModel(({ explainDepth: _depth, intentPrefs: _intents, ...model }) => ({ ...model, preferences: {}, blocked: {}, options: {} }));
   await removeItem('activity');
+  // The focus coach's nudge learning is learning too; sessions and positions are the reader's own history.
+  await updateStudy((study) => ({ ...study, nudge: { kept: 0, undone: 0 } }));
 }
 
 // ---------------------------------------------------------------------------
@@ -453,4 +514,184 @@ export async function getReadAloud(): Promise<ReadAloudSettings> {
 
 export async function setReadAloud(value: ReadAloudSettings): Promise<void> {
   await setItem('readAloud', sanitiseReadAloud(value));
+}
+
+// ---------------------------------------------------------------------------
+// Feature flags (demo phase): missing or damaged entries mean "on".
+
+export async function getFlags(): Promise<FeatureFlags> {
+  return sanitiseFlags(await getItem('featureFlags'));
+}
+
+export async function setFlags(value: FeatureFlags): Promise<void> {
+  await setItem('featureFlags', sanitiseFlags(value));
+}
+
+export function onFlagsChanged(listener: (flags: FeatureFlags) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.featureFlags;
+    if (area !== 'local' || change === undefined) return;
+    listener(sanitiseFlags(change.newValue));
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+// ---------------------------------------------------------------------------
+// Command box (feature C): recent actions and confirmed examples.
+
+/** Recent actions shown first in the command box. */
+export const MAX_RECENT_COMMANDS = 5;
+/** Confirmed phrases kept for training; oldest dropped first. */
+export const MAX_INTENT_EXAMPLES = 300;
+/** Longest phrase kept (a request, not a document). */
+export const MAX_REQUEST_LENGTH = 200;
+
+export function sanitiseCommands(stored: unknown): CommandMemory {
+  const raw = isRecord(stored) ? stored : {};
+  const recent = Array.isArray(raw.recent)
+    ? [...new Set(raw.recent.filter((id): id is string => typeof id === 'string' && /^[a-z-]{1,40}$/.test(id)))].slice(0, MAX_RECENT_COMMANDS)
+    : [];
+  const examples: IntentExample[] = [];
+  if (Array.isArray(raw.examples)) {
+    for (const item of raw.examples) {
+      if (!isRecord(item)) continue;
+      const text = typeof item.text === 'string' ? item.text.trim().slice(0, MAX_REQUEST_LENGTH) : '';
+      const intent = INTENT_NAMES.includes(item.intent as IntentName) ? (item.intent as IntentName) : null;
+      const at = typeof item.at === 'string' && !Number.isNaN(Date.parse(item.at)) ? item.at : null;
+      if (text !== '' && intent && at) examples.push({ text, intent, at });
+    }
+  }
+  return { recent, examples: examples.slice(-MAX_INTENT_EXAMPLES) };
+}
+
+export async function getCommandMemory(): Promise<CommandMemory> {
+  return sanitiseCommands(await getItem('commands'));
+}
+
+export async function updateCommandMemory(change: (current: CommandMemory) => CommandMemory): Promise<CommandMemory> {
+  const next = sanitiseCommands(change(await getCommandMemory()));
+  await setItem('commands', next);
+  return next;
+}
+
+/** Puts an action first in "recently used". */
+export function rememberCommand(memory: CommandMemory, id: string): CommandMemory {
+  return { ...memory, recent: [id, ...memory.recent.filter((other) => other !== id)].slice(0, MAX_RECENT_COMMANDS) };
+}
+
+/** Keeps a phrase the user confirmed with "Did you mean…?" as a labelled example. */
+export function addIntentExample(memory: CommandMemory, text: string, intent: IntentName, now = new Date()): CommandMemory {
+  const clean = text.trim().slice(0, MAX_REQUEST_LENGTH);
+  if (clean === '') return memory;
+  return { ...memory, examples: [...memory.examples, { text: clean, intent, at: now.toISOString() }].slice(-MAX_INTENT_EXAMPLES) };
+}
+
+// ---------------------------------------------------------------------------
+// Study mode (feature E): the running session, summaries, reading positions.
+
+export const MAX_TASKS = 50;
+export const MAX_READING_POSITIONS = 100;
+export const MAX_TASK_LENGTH = 120;
+/** Reading positions older than this are forgotten. */
+export const POSITION_DAYS = 30;
+/** A task's timer when none was given. */
+export const DEFAULT_TASK_MINUTES = 25;
+export const MAX_TASK_MINUTES = 180;
+
+const finite = (value: unknown, min: number, max: number): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : null;
+const shortText = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const HASH = /^[0-9a-z]{1,16}$/;
+const ID = /^[\w-]{1,40}$/;
+
+function sanitiseSession(raw: unknown, taskIds: ReadonlySet<string>): StudySession | null {
+  if (!isRecord(raw)) return null;
+  const startedAt = finite(raw.startedAt, 0, 8.64e15);
+  const page = typeof raw.page === 'string' && HASH.test(raw.page) ? raw.page : null;
+  const id = typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : null;
+  if (startedAt === null || page === null || id === null) return null;
+  const taskId = typeof raw.taskId === 'string' && taskIds.has(raw.taskId) ? raw.taskId : null;
+  return {
+    id,
+    startedAt,
+    page,
+    taskId,
+    taskEndsAt: taskId === null ? 0 : (finite(raw.taskEndsAt, 0, 8.64e15) ?? 0),
+    driftMoments: Math.round(finite(raw.driftMoments, 0, 1000) ?? 0),
+    nudges: Math.round(finite(raw.nudges, 0, 1000) ?? 0),
+  };
+}
+
+function sanitiseTask(raw: unknown): StudyTask | null {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : null;
+  const text = shortText(raw.text, MAX_TASK_LENGTH);
+  if (id === null || text === '') return null;
+  const minutes = raw.minutes === null || raw.minutes === undefined ? null : finite(raw.minutes, 1, MAX_TASK_MINUTES);
+  return { id, text, minutes: minutes === null ? null : Math.round(minutes), done: raw.done === true, createdAt: finite(raw.createdAt, 0, 8.64e15) ?? 0 };
+}
+
+function sanitisePosition(raw: unknown, now: number): ReadingPosition | null {
+  if (!isRecord(raw)) return null;
+  const page = typeof raw.page === 'string' && HASH.test(raw.page) ? raw.page : null;
+  const at = finite(raw.at, 0, now + 60_000);
+  const quote = typeof raw.quote === 'string' ? raw.quote.slice(0, 80) : '';
+  if (page === null || at === null || quote.trim() === '' || now - at > POSITION_DAYS * 86_400_000) return null;
+  return {
+    page,
+    quote,
+    prefix: typeof raw.prefix === 'string' ? raw.prefix.slice(-CONTEXT_LIMIT) : '',
+    suffix: typeof raw.suffix === 'string' ? raw.suffix.slice(0, CONTEXT_LIMIT) : '',
+    progress: finite(raw.progress, 0, 1) ?? 0,
+    at,
+  };
+}
+const CONTEXT_LIMIT = 32;
+
+export function sanitiseStudy(stored: unknown, now = Date.now()): StudyMemory {
+  const raw = isRecord(stored) ? stored : {};
+  const list = <T>(value: unknown, clean: (item: unknown) => T | null): T[] =>
+    Array.isArray(value) ? value.map(clean).filter((item): item is T => item !== null) : [];
+  const positions = new Map<string, ReadingPosition>();
+  for (const position of list(raw.positions, (item) => sanitisePosition(item, now))) positions.set(position.page, position);
+  const tasks = new Map<string, StudyTask>();
+  for (const task of list(raw.tasks, sanitiseTask)) if (!tasks.has(task.id)) tasks.set(task.id, task);
+  const kept = [...tasks.values()].slice(-MAX_TASKS);
+  const nudge = isRecord(raw.nudge) ? raw.nudge : {};
+  return {
+    active: sanitiseSession(raw.active, new Set(kept.map((task) => task.id))),
+    tasks: kept,
+    positions: [...positions.values()].slice(-MAX_READING_POSITIONS),
+    nudge: {
+      kept: Math.round(finite(nudge.kept, 0, MAX_COUNT) ?? 0),
+      undone: Math.round(finite(nudge.undone, 0, MAX_COUNT) ?? 0),
+    },
+  };
+}
+
+export async function getStudy(): Promise<StudyMemory> {
+  return sanitiseStudy(await getItem('study'));
+}
+
+export async function updateStudy(change: (current: StudyMemory) => StudyMemory): Promise<StudyMemory> {
+  const next = sanitiseStudy(change(await getStudy()));
+  await setItem('study', next);
+  return next;
+}
+
+export function onStudyChanged(listener: (study: StudyMemory) => void): () => void {
+  const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes.study;
+    if (area !== 'local' || change === undefined) return;
+    listener(sanitiseStudy(change.newValue));
+  };
+  chrome.storage.onChanged.addListener(handler);
+  return () => chrome.storage.onChanged.removeListener(handler);
+}
+
+/** Saves where the reader is on a page (one per page, newest last). */
+export function rememberPosition(study: StudyMemory, position: ReadingPosition): StudyMemory {
+  const others = study.positions.filter((item) => item.page !== position.page);
+  return { ...study, positions: [...others, position].slice(-MAX_READING_POSITIONS) };
 }

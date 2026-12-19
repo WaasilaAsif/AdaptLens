@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AHEAD_AT,
   APPLY_AT,
   COOLDOWN_AFTER_NO_MS,
   COOLDOWN_MS,
@@ -106,5 +107,42 @@ describe('initiative controller', () => {
     const decision = decide(input({ choice: null }));
     expect(decision.kind).toBe('wait');
     expect(decision.reason.length).toBeGreaterThan(5);
+  });
+
+  describe('a hard part just ahead (hard-parts map)', () => {
+    /** A reader doing fine so far, about to reach a hard section. */
+    const fine = { probability: 0.2, lastRaw: 0.2, bucket: 'ok' as const, updates: 10 };
+
+    it('may suggest before the reader gets there, and says why', () => {
+      const decision = decide(input({ level: 'suggest', struggle: fine, hardAhead: { score: 0.8 } }));
+      expect(decision.kind).toBe('suggest');
+      if (decision.kind === 'suggest') {
+        expect(decision.basis).toBe('ahead');
+        expect(decision.basedOnPage).toBe(true);
+        expect(decision.benefit).toBeCloseTo(0.64);
+        expect(decision.reason).toMatch(/^hard part ahead; /);
+      }
+    });
+
+    it('never applies anything on a hard part ahead, even on "Make changes for me"', () => {
+      const decision = decide(input({ level: 'automatic', struggle: fine, hardAhead: { score: 1 } }));
+      expect(decision.kind).toBe('suggest');
+    });
+
+    it('does not push an automatic change over the bar', () => {
+      // Reading evidence alone: 0.6 × 0.8 = 0.48 < 0.55. A hard part ahead must not lift it to "apply".
+      const struggling = { probability: 0.6, lastRaw: 0.6, bucket: 'struggling' as const, updates: 10 };
+      const decision = decide(input({ struggle: struggling, hardAhead: { score: 1 } }));
+      expect(decision.kind).toBe('suggest');
+      if (decision.kind === 'suggest') expect(decision.basis).toBe('reading');
+    });
+
+    it('ignores a mildly hard part, and keeps every hard rule', () => {
+      expect(decide(input({ struggle: fine, hardAhead: { score: AHEAD_AT - 0.01 } })).kind).toBe('wait');
+      expect(decide(input({ struggle: fine, hardAhead: { score: 0.9 } }, { typing: true })).kind).toBe('wait');
+      expect(decide(input({ struggle: fine, hardAhead: { score: 0.9 } }, { msSinceLastAction: 1000 })).kind).toBe('wait');
+      expect(decide(input({ level: 'manual', struggle: fine, hardAhead: { score: 0.9 } })).kind).toBe('wait');
+      expect(decide(input({ struggle: fine, hardAhead: null })).kind).toBe('wait');
+    });
   });
 });

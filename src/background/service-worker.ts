@@ -1,9 +1,11 @@
 // Service worker: routes messages and owns things only the extension context can do
 // (badge, opening extension pages). MV3 may stop it at any time, so it keeps no
 // state in variables: anything that must survive goes to chrome.storage.
-import { badgeLook, type BadgeState } from '../shared/badge';
+import { BADGE_TEXT_COLOUR, badgeLook, type BadgeState } from '../shared/badge';
+import { getSettings } from '../shared/storage';
 import { forgetZoom, releaseOrphanedZoom, setPageZoom } from './zoom';
 import { isMessage, type Message, type ResponseFor } from '../shared/messages';
+import { aiStatus, defineWord, EXPLAIN_PORT, isExplainRequest, streamAnswer, warmUp } from './explain';
 
 const ONBOARDING_PATH = 'src/onboarding/index.html';
 
@@ -38,8 +40,29 @@ async function handleMessage(
       return { ok: true };
     case 'SET_PAGE_ZOOM':
       return { ok: await setPageZoom(sender.tab?.id, message.percent) };
+    case 'DEFINE_WORD':
+      return { definition: await defineWord(message.text) };
+    case 'AI_STATUS':
+      return { status: await aiStatus() };
+    case 'AI_WARM_UP':
+      return { ok: await warmUp() };
   }
 }
+
+// Explain card (feature B): one port per answer; the page disconnects it to cancel.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== EXPLAIN_PORT) return;
+  port.onMessage.addListener((request: unknown) => {
+    if (isExplainRequest(request)) void streamAnswer(port, request);
+  });
+});
+
+// "Explain the selection" from chrome://extensions/shortcuts (Alt+Shift+E by default).
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (tab?.id === undefined) return;
+  if (command === 'explain-selection') chrome.tabs.sendMessage(tab.id, { type: 'EXPLAIN_SELECTION' }).catch(() => undefined);
+  if (command === 'open-command-box') chrome.tabs.sendMessage(tab.id, { type: 'OPEN_COMMAND_BOX' }).catch(() => undefined);
+});
 
 void releaseOrphanedZoom();
 chrome.tabs.onRemoved.addListener((tabId) => void forgetZoom(tabId));
@@ -47,9 +70,9 @@ chrome.tabs.onRemoved.addListener((tabId) => void forgetZoom(tabId));
 /** Shows this tab's state on the toolbar icon: count, who changed it, or paused. */
 async function setBadge(tabId: number | undefined, state: BadgeState): Promise<void> {
   if (tabId === undefined) return;
-  const look = badgeLook(state);
+  const look = badgeLook(state, (await getSettings()).theme);
   await chrome.action.setBadgeText({ tabId, text: look.text });
   await chrome.action.setBadgeBackgroundColor({ tabId, color: look.color });
-  await chrome.action.setBadgeTextColor({ tabId, color: '#ffffff' });
+  await chrome.action.setBadgeTextColor({ tabId, color: BADGE_TEXT_COLOUR });
   await chrome.action.setTitle({ tabId, title: look.title });
 }

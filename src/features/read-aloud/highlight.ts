@@ -7,17 +7,22 @@
 // ::highlight() styles only apply in the tree that holds the text, so when
 // reading inside reader view (a shadow root) the same rule is added there too.
 import { ensureStyle, removeStyle } from '../../content/interventions/dom';
+import { pageMarkColours } from '../../content/ui/theme';
 
 export const HIGHLIGHT_NAME = 'adaptlens-read-aloud';
 const STYLE_KEY = 'read-aloud';
 const SHADOW_STYLE_ATTR = 'data-adaptlens-read-aloud';
 
-// Both colours are set, so the contrast (about 14:1) holds on light and dark pages alike.
-// The underline keeps the mark visible in forced-colours (high contrast) mode.
-const HIGHLIGHT_CSS = `::highlight(${HIGHLIGHT_NAME}) {
-  background-color: #ddd5ff; color: #14112b;
-  text-decoration: underline 2px #4b36c4; text-underline-offset: 3px;
+// Both colours are set (the theme's mark and ink, at least 9.8:1), so the
+// contrast holds on light and dark pages alike. The underline keeps the mark
+// visible in forced-colours (high contrast) mode.
+function highlightCss(): string {
+  const { mark, markInk, lens } = pageMarkColours();
+  return `::highlight(${HIGHLIGHT_NAME}) {
+  background-color: ${mark}; color: ${markInk};
+  text-decoration: underline 2px ${lens}; text-underline-offset: 3px;
 }`;
+}
 
 /** The page's highlight registry, or undefined in browsers (and jsdom) without the API. */
 function registry(): HighlightRegistry | undefined {
@@ -36,11 +41,11 @@ function ensureHighlightStyle(range: Range): void {
     if (root.querySelector(`style[${SHADOW_STYLE_ATTR}]`) === null) {
       const style = document.createElement('style');
       style.setAttribute(SHADOW_STYLE_ATTR, '');
-      style.textContent = HIGHLIGHT_CSS;
+      style.textContent = highlightCss();
       root.append(style);
     }
   } else {
-    ensureStyle(STYLE_KEY, HIGHLIGHT_CSS);
+    ensureStyle(STYLE_KEY, highlightCss());
   }
 }
 

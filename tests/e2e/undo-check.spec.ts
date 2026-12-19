@@ -9,6 +9,7 @@
 // It also runs as part of `npm run test:e2e` (sample pages only).
 import { expect, test, type Page } from '@playwright/test';
 import {
+  expectRestoreCleansUp,
   expectNoExtensionErrors,
   engineOff,
   giveConsent,
@@ -16,6 +17,7 @@ import {
   openSample,
   tabIdOf,
   type ExtensionHandle,
+  pageHtml,
 } from './fixtures';
 
 /** The SPA sample rewrites itself every 5 s, so it is checked in interventions.spec.ts instead. */
@@ -52,7 +54,13 @@ test.afterAll(async () => {
   await handle?.context.close();
 });
 
-const outerHtml = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
+test.afterEach(async () => {
+  // Panic button (demo phase): "Restore this page" must clean up whatever this test left open.
+  await expectRestoreCleansUp(handle);
+});
+
+// The hard-parts rail (no adaptation) is left out; every other AdaptLens host still counts (fixtures.ts).
+const outerHtml = pageHtml;
 const settle = (page: Page) => page.waitForTimeout(300);
 
 /** Sends a toggle straight to the page's content script (no popup involved). */

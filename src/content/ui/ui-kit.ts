@@ -3,36 +3,23 @@
 // root, so page CSS cannot reach it and it cannot affect the page.
 import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../interventions/dom';
 import { registerFonts, UI_FONT } from '../interventions/fonts';
+import { onSafeClick } from '../guard';
+import { hostThemeCss } from '../../shared/theme';
 
 /**
- * Colours shared by every AdaptLens card on a page (chip, toast, labelling
- * question, feature panel, focus timer). Violet marks AdaptLens itself.
- * Text contrast is at least 4.5:1 in light and dark mode.
+ * Colours shared by every AdaptLens surface on a page (chip, toast, cards,
+ * command box, rail, focus timer): the token set of the chosen theme and mode
+ * (shared/theme.ts), picked by data-theme / data-mode on the shadow host
+ * (interventions/dom.ts). The accent marks AdaptLens itself. Text contrast is
+ * at least 4.5:1 in every theme and mode (tests/unit/theme.test.ts).
  */
 export const TOKENS_CSS = `
   :host { all: initial; }
   * { box-sizing: border-box; }
-  .al {
-    --ink: #1c2333; --muted: #545c6e; --surface: #ffffff; --rule: #d6dae4;
-    --lens: #4b36c4; --lens-on: #ffffff; --lens-soft: #efecfd; --lens-soft-hover: #e2ddfb;
-    --shadow: 0 10px 28px rgb(28 35 51 / 0.18);
-    font: 14px/1.45 ${UI_FONT}; color: var(--ink);
-  }
-  @media (prefers-color-scheme: dark) {
-    .al {
-      --ink: #e9ebf2; --muted: #aab1c2; --surface: #1e2330; --rule: #3a4152;
-      --lens: #a99bff; --lens-on: #15121f; --lens-soft: #2f2a4f; --lens-soft-hover: #3b3366;
-      --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
-    }
-  }
-  /* Migraine-friendly mode dims the page, so AdaptLens's own cards go dark too. */
-  :host-context(html[data-adaptlens-migraine]) .al {
-      --ink: #e9ebf2; --muted: #aab1c2; --surface: #1e2330; --rule: #3a4152;
-      --lens: #a99bff; --lens-on: #15121f; --lens-soft: #2f2a4f; --lens-soft-hover: #3b3366;
-      --shadow: 0 10px 28px rgb(0 0 0 / 0.45);
-  }
+  .al { font: 14px/1.45 ${UI_FONT}; color: var(--ink); }
+${hostThemeCss()}
   button {
-    font: inherit; min-height: 36px; padding: 6px 14px; border-radius: 10px; border: 0;
+    font: inherit; min-height: 36px; padding: 6px 14px; border-radius: 6px; border: 0;
     background: var(--lens-soft); color: var(--ink); cursor: pointer;
   }
   button:hover { background: var(--lens-soft-hover); }
@@ -50,7 +37,7 @@ export const BASE_CSS = TOKENS_CSS + `
   .card {
     position: fixed; right: 16px; bottom: 16px; z-index: 2147483647;
     width: min(360px, calc(100vw - 32px)); padding: 14px 16px;
-    background: var(--surface); border: 1px solid var(--rule); border-radius: 16px;
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
     box-shadow: var(--shadow);
   }
   :host-context(html[data-adaptlens-focus-timer]) .card { bottom: 84px; }
@@ -69,7 +56,8 @@ export function makeButton(text: string, className: string, onClick: () => void,
   button.className = className;
   button.textContent = text;
   if (testId) button.dataset.testid = testId;
-  button.addEventListener('click', onClick);
+  // A failing handler is logged and closes its card (guard.ts), never half-opens it.
+  onSafeClick(button, text, onClick);
   return button;
 }
 
