@@ -59,7 +59,8 @@ and `npm run build:dev` leave a dev build in `dist/`.
 | One E2E file | `npm run build`, then `npx playwright test tests/e2e/study.spec.ts` | 1–2 min |
 | Undo leaves every page exactly as it was | `npm run check:undo` | 1 min |
 | Real websites (needs internet; leaves a dev build) | `npm run check:sites`, then `npm run build` | 4 min |
-| Demo story rehearsal (`docs/compare-present-dramatic.md`; must say 7 passed) | `npm run build`, then `npx playwright test -c playwright.demo.config.ts` | 1 min |
+| Demo story rehearsal (`docs/compare-present-dramatic.md`; must say 9 passed) | `npm run build`, then `npx playwright test -c playwright.demo.config.ts` | 1.5 min |
+| Demo story on real sites (Wikipedia, the Guardian; needs internet; must say 4 passed) | `npm run build`, then `npx playwright test -c playwright.demo-sites.config.ts` | 2 min |
 
 Before committing: `npm run typecheck`, `npm test`, `npm run test:e2e`.
 

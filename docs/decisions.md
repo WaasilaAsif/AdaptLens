@@ -1674,14 +1674,28 @@ itself: 30 keeps against 0 undos for the adaptation the story needs, 0 against
 request (`declutter`, `focus`). With Beta(31, 1) against Beta(1, 31) the
 Thompson draw picks the favourite essentially every time, so the story is
 deterministic while the real code path runs. Act 2 swaps the history and sets
-"Make changes for me". `after-demo.js` puts everything back.
+"Make changes for me". Act 3 loads a second reader whose favourite when
+struggling is high-contrast mode: same page, same behaviour, a different
+automatic change, which shows the learning is per person. (Any adaptation but
+reader view can be the favourite: the controller never applies reader view by
+itself.) `after-demo.js` puts everything back.
 
 **Rehearsed, not hoped for.** `tests/demo/demo-story.spec.ts` (its own config,
 not part of `npm run test:e2e`) pastes the same files into the service worker
 and checks each moment: reader view suggested about 10 s after load (3 runs),
 "too cluttered" → focus mode (5 runs), "losing my place" → ruler (3 runs),
-OpenDyslexic applied by itself about 11 s into scrolling back (2 runs).
+OpenDyslexic applied by itself about 10 s into scrolling back (2 runs), high-contrast
+mode with the browser zoom at 150 % in act 3 and back to 100 % after Restore (2 runs).
 
 **Honesty.** The script tells the audience the history was loaded and why;
 the behaviour on stage is the real behaviour for that history, and a live Undo
 is learned like any other.
+
+**Real sites (scene 7).** The history is written for all four kinds of site
+(news, docs, forum, other), so it also holds on Wikipedia (filed as docs) and
+the Guardian (news). Rehearsed live by `tests/demo-sites/real-sites.spec.ts`.
+Two things learned there, neither needing a code change: the Guardian's
+cookie banner locks the page until answered, so no reading is measured; and
+reading is only measured while article paragraphs are on screen, so the
+presenter struggles with Page Down / Page Up inside the text, never Home (the
+top of a news page has no paragraphs on screen).

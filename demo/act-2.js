@@ -9,9 +9,12 @@
   const no = { kept: 0, undone: 30 };
   const ids = ['reading-profile', 'focus-mode', 'reading-ruler', 'low-vision', 'migraine', 'reader-view'];
   const only = (favourite) => Object.fromEntries(ids.map((id) => [id, id === favourite ? keep : no]));
+  const CATEGORIES = ['news', 'docs', 'forum', 'other']; // the same history on every kind of site, real sites included
+  const everywhere = (maybe, struggling) =>
+    Object.fromEntries(CATEGORIES.flatMap((c) => [[`${c}/maybe`, only(maybe)], [`${c}/struggling`, only(struggling)]]));
   const { userModel: m = {}, settings: s = {} } = await chrome.storage.local.get(['userModel', 'settings']);
   await chrome.storage.local.set({
-    userModel: { ...m, version: 2, traits: m.traits ?? [], blocked: {}, preferences: { 'other/maybe': only(null), 'other/struggling': only('reading-profile') } },
+    userModel: { ...m, version: 2, traits: m.traits ?? [], blocked: {}, preferences: everywhere(null, 'reading-profile') },
     settings: { ...s, automationLevel: 'automatic', debugPanel: true },
   });
   return 'Act 2 ready: "Make changes for me" is on. Reload (F5) the dense article.';

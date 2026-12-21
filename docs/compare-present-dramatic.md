@@ -16,11 +16,13 @@ history.
 |---|---|---|
 | `demo/act-1.js` | 15 min before the talk | Sana's history: keeps **reader view** when a page looks hard; keeps **dyslexia-friendly text** when really struggling; "too cluttered" → **focus mode**; "losing my place" → **reading ruler**. Level: Suggest changes. Feature panel on. |
 | `demo/act-2.js` | Just before act 2 | "A week later": no more suggestions just because a page looks hard, only help when Sana really struggles; level **Make changes for me**. |
+| `demo/act-3.js` | Just before act 3 | "A different reader": Ali, who has low vision, always keeps **high-contrast mode** when struggling. Still **Make changes for me**. |
 | `demo/after-demo.js` | After the talk | Back to normal: Suggest changes, panel off, demo history forgotten. |
 
 All three are pasted into the **service worker console** (section 1). The
 storyline is rehearsed automatically by `tests/demo/demo-story.spec.ts`: run
-it the night before (section 1); it must say **7 passed**.
+it the night before (section 1); it must say **9 passed**. The real-site scenes have their own rehearsal,
+`tests/demo-sites/real-sites.spec.ts` (needs internet; **4 passed**).
 
 **Be open about it on stage** (examiners like this, it isn't a weakness):
 "Learning this live takes weeks, so we've loaded a month of Sana's history.
@@ -30,7 +32,7 @@ behaviour isn't. Undo anything and it learns from that too, live."
 
 ---
 
-## The four moments the audience should remember
+## The six moments the audience should remember
 
 1. **Hands off.** You don't touch anything. Ten seconds later AdaptLens says
    "Try reader view?"; one click and the wall of text becomes a clean page.
@@ -39,7 +41,10 @@ behaviour isn't. Undo anything and it learns from that too, live."
    "safha besyar roshan ast" (Farsi) and the page dims to warm colours.
 3. **A week later.** You struggle (scroll back up to re-read), and AdaptLens
    switches the whole page to the dyslexia font **by itself**, and says why.
-4. **One key puts it all back.** Alt+Shift+Z; the Network tab shows nothing
+4. **A different reader.** Same page, same struggle, and this time it
+   switches on high contrast and 150 % zoom by itself: the help is personal.
+5. **The real web.** The same help on Wikipedia and the Guardian, live.
+6. **One key puts it all back.** Alt+Shift+Z; the Network tab shows nothing
    left the laptop.
 
 ---
@@ -61,10 +66,16 @@ npx playwright test -c playwright.demo.config.ts
 ```
 
 It opens its own Chrome, plays both acts and prints how long each moment
-took, ending with **7 passed** (about 1 minute). Anything else: don't present
+took, ending with **9 passed** (about 1.5 minutes). Anything else: don't present
 the story; use `compare-present.md` instead and tell the team.
 
-Rehearse the live run twice yourself, act 2 three times.
+Real sites change, so also rehearse those (needs internet; must say **4 passed**, about 2 minutes). Run it again on the morning of the talk:
+
+```powershell
+npx playwright test -c playwright.demo-sites.config.ts
+```
+
+Rehearse the live run twice yourself, acts 2 and 3 three times each.
 
 ### 15 minutes before
 
@@ -77,7 +88,8 @@ Rehearse the live run twice yourself, act 2 three times.
 | [ ] | **Load act 1.** `chrome://extensions` → AdaptLens → click the blue **service worker** link → **Console** tab. Open `demo/act-1.js` in Notepad, Ctrl+A, Ctrl+C, paste in the console, Enter. It must print **"Act 1 ready…"**. |
 | [ ] | First paste ever in that console? Chrome refuses and asks you to type `allow pasting`: type it, Enter, then paste again. |
 | [ ] | Leave that console window open behind Chrome, with `demo/act-2.js` open in Notepad next to it. **Don't run act 2 yet.** |
-| [ ] | Open the tabs in both windows: `dense-article.html`, `long-article.html`, `cluttered.html`, and a blank tab. |
+| [ ] | Open the tabs in both windows: `dense-article.html`, `long-article.html`, `cluttered.html`, a blank tab, and the two real pages from scene 7 (Wikipedia, the Guardian). |
+| [ ] | **Real sites, in both windows:** answer the Guardian's cookie banner (**Manage or reject** → **Reject all**) and close Wikipedia's donation banner (×) if one shows. Until it's answered, the Guardian's banner locks the page: it can't scroll and AdaptLens sees no reading. Check the venue's internet (or a phone hotspot) opens both. |
 | [ ] | Without on the left (Win + ←), With on the right (Win + →). 100 % zoom (125 % for a big room). Pin the AdaptLens icon. |
 | [ ] | **Alt+Shift+Z, then F5** on every right-hand tab. |
 
@@ -115,7 +127,7 @@ the bottom-right corner."
 
 | At | Audience sees |
 |---|---|
-| about 10 s | The card: **"Try reader view? It gives just the article in a clean layout."** with **Why: this page looks hard to read**, and **Turn on / Not now / Don't suggest this**. |
+| 10–15 s | The card: **"Try reader view? It gives just the article in a clean layout."** with **Why: this page looks hard to read**, and **Turn on / Not now / Don't suggest this**. |
 | Click **Turn on** | The page becomes a full-screen reader: title and text only, comfortable width. |
 | Click **Read aloud** in the reader's top bar | A voice reads the article; the sentence being read is highlighted and the page follows it. |
 | **Esc** | Reading stops. A second **Esc** closes reader view; you're back where you were. |
@@ -217,6 +229,47 @@ Dense article: select a sentence → **Highlight**; another → **Add note** →
 
 ---
 
+#### Scene 7. The real web: Wikipedia and the Guardian (90 s)
+
+Two live sites AdaptLens was not built for. Sana's history works there too
+(act 1 covers news, documentation, forum and other sites).
+
+| Tab | Address |
+|---|---|
+| Wikipedia | https://en.wikipedia.org/wiki/Dyslexia |
+| The Guardian | https://www.theguardian.com/lifeandstyle/2024/may/05/being-diagnosed-with-dyslexia-has-made-me-happier |
+
+**Left window first** (no AdaptLens): show both pages for 5 s each. "Menus,
+sidebars, adverts, newsletter boxes, and nothing helps."
+
+**Right window, Wikipedia:** F5, click once in the article text, hands off.
+
+| At | Audience sees |
+|---|---|
+| at once | About 10 **hard-part marks** at the right edge. Hover one: why it's hard. |
+| 15–20 s | The card: **"Try reader view? … Why: A hard part is coming up (long words and long sentences)"**. Click **Not now** (reader view is next, on the Guardian). |
+| Alt+Shift+K → `this is too cluttered` | The menus, sidebar and contents box vanish (focus mode); only the article is left. Alt+Shift+Z. |
+
+**Right window, the Guardian:** F5, click once in the article text.
+
+| Do | Audience sees |
+|---|---|
+| Alt+Shift+K → `ads hatao please` | Adverts, sign-up boxes and "most viewed" lists vanish (focus mode). Alt+Shift+Z. |
+| Alt+Shift+K → `reader view` | The article alone in AdaptLens's reader. **Read aloud** in its top bar: the voice starts. Esc, Esc. |
+
+**Say:** "This isn't a page we built for the demo. It's Wikipedia and the
+Guardian, live. AdaptLens never changes their code or their text; it only
+adds a layer on top, and one key takes it away."
+
+**If it fails:**
+- No internet → skip this scene and say so; everything else runs offline.
+- A cookie or donation banner covers the page → answer it (**Reject all**, or
+  ×), F5. Do this before the talk (checklist).
+- No card on Wikipedia after 25 s → carry on with the command box (it doesn't
+  depend on the card).
+
+---
+
 ### ACT 2: a week later (moment 3)
 
 **Switch to the console window** (Alt+Tab). Paste `demo/act-2.js`, Enter. It
@@ -248,7 +301,8 @@ this is what Sana keeps. Without both, it only suggests, or stays quiet."
 Click **Undo** straight away (the toast fades after 15 s): the page goes back exactly. "And if it's wrong, one click,
 and that undo is learned."
 
-Popup → **Suggest changes** (so nothing else happens by itself).
+Leave the popup on **Make changes for me**: act 3 is next. (Skipping act 3?
+Popup → **Suggest changes** now.)
 
 **If it fails:**
 - Nothing after 30 s → read the Decision row aloud.
@@ -256,11 +310,57 @@ Popup → **Suggest changes** (so nothing else happens by itself).
   - "you are typing" → click in the text.
   - "cooling down" → F5, wait 10 s, start again.
 - The window is full width → Win + ← first (End/Home must move the page a long way).
+
+**Even better, on a real site:** do act 2 on **Wikipedia** instead of the
+dense article (rehearsed: the font switched by itself after about 16 s). Half
+screen, F5, click in the **article text**, then **Page Down three times,
+Page Up three times**, again and again. Don't use Home on real sites: at the
+very top there's no article text on screen, and AdaptLens only measures
+reading while text is visible. Undo afterwards.
 - It suggests instead of acting → act 2 wasn't run (the popup shows Suggest changes): paste it, F5.
 
 ---
 
-### Finale (60 s), moment 4
+### ACT 3: a different reader (moment 4), 60 s
+
+**Console window** (Alt+Tab): paste `demo/act-3.js`, Enter. It prints **"Act 3
+ready: Ali's history (low-vision)…"**. Back to Chrome.
+
+**Say:** "Now meet Ali. Same page, same struggle. But Ali has low vision."
+
+**Right window**, still half screen: dense article, **F5**, click once in the
+text, **wait 10 s**, then **End, count one, Home, count one** for 10–20 s.
+
+| Audience sees |
+|---|
+| **Struggling now** climbs to **struggling**. |
+| The page turns **white on black and 150 % bigger, by itself**: the text re-wraps, links are underlined. |
+| The toast: **"AdaptLens turned on high-contrast mode on this tab because you…"**, with **Undo**. |
+
+**Say:** "Same page. Same behaviour. A different person, so a different
+change. There is no single 'accessible version' of a page: AdaptLens learns
+what helps *this* reader."
+
+**Alt+Shift+Z**: colours and zoom go back. Then popup → **Suggest changes**.
+
+**If it fails:**
+- The dyslexia font appears instead → act 3 wasn't pasted: paste it,
+  Alt+Shift+Z, F5, start again.
+- Nothing after 30 s → read the Decision row aloud (same fixes as act 2).
+- The zoom stays big → Alt+Shift+Z again, or Ctrl+0.
+
+**On a real site:** act 3 also works on **the Guardian** with the same Page
+Down / Page Up struggle, but it took about 35 s in rehearsal (talk over it).
+The dense article is faster (about 10 s), so it's the safer choice.
+
+**Another change instead?** In `demo/act-3.js`, replace `'low-vision'` with
+`'migraine'` (warm, dim colours), `'focus-mode'` or `'reading-ruler'`. Only
+`'low-vision'` is rehearsed: if you change it, run the rehearsal again and
+watch it once live.
+
+---
+
+### Finale (60 s), moment 5
 
 | Do | Audience sees |
 |---|---|
@@ -291,25 +391,27 @@ back with one key."
 | 3:00–4:15 | Scene 4: own words, 3 languages | cluttered |
 | 4:15–5:15 | Scene 5: study session | long |
 | 5:15–5:45 | Scene 6: highlights (optional) | dense |
-| 5:45–7:15 | **Act 2**: it acts by itself | dense, half screen |
-| 7:15–8:15 | Finale | any + dashboard |
-| 8:15–9:00 | Comparison slide, questions | slide |
+| 5:45–7:15 | Scene 7: the real web | Wikipedia, the Guardian |
+| 7:15–8:45 | **Act 2**: it acts by itself | Wikipedia (or dense), half screen |
+| 8:45–9:45 | **Act 3**: a different reader, a different change | dense, half screen |
+| 9:45–10:45 | Finale | any + dashboard |
+| 10:45–11:30 | Comparison slide, questions | slide |
 
-That leaves about 3 minutes spare for questions or a slow moment. With time
-left over, show the popup's adaptations one by one (`compare-present.md`
-scene 3) before act 2.
+That leaves about 30 s spare. Short of time? Drop scene 6 and scene 5's
+"Lost the thread" wait.
 
-### Short, about 6 minutes
+### Short, about 8 minutes
 
-Opening, scene 1, scene 4 (first four phrases only), act 2, finale (Alt+Shift+Z
-and Network only).
+Opening, scene 1, scene 4 (first four phrases only), scene 7 (the real web),
+act 2 on Wikipedia, act 3, finale (Alt+Shift+Z and Network only).
 
 ### Order rules (don't swap these)
 
 - **Act 1 before everything.** Scene 1 needs it.
 - **Act 2 only at act 2.** Afterwards nothing is suggested just because a
   page looks hard, so every act 1 scene must come before it.
-- After act 2: popup → **Suggest changes**.
+- **Act 3 only after act 2**, and before the finale.
+- After act 3 (or after act 2 if you skip act 3): popup → **Suggest changes**.
 - Never click **Reset what AdaptLens learned** or **Delete everything** during
   the talk.
 
@@ -324,10 +426,15 @@ and Network only).
 | The console refuses the paste | Type `allow pasting`, Enter, paste again. |
 | Scene 1 offers the ruler, not reader view | Act 1 isn't loaded (or was reset): paste act 1, F5. |
 | No card at all | Read the Decision row aloud, then F5. |
+| Act 3 shows the dyslexia font, not high contrast | Act 3 wasn't pasted: paste it, Alt+Shift+Z, F5. |
+| The page stays zoomed after act 3 | Alt+Shift+Z, or Ctrl+0. |
 | Changes happen by themselves in act 1 | Act 2 was run too early: paste act 1 again (it sets Suggest changes), F5. |
 | A shortcut does nothing | Click in the page text first. |
 | Urdu or Farsi letters when typing | Win + Space back to English. |
 | Sample pages don't load | Restart `npm run samples`. |
+| A real site won't load, or looks different | Skip scene 7, do act 2 on the dense article. Real sites change daily. |
+| The Guardian won't scroll, or nothing is measured there | Its cookie banner wasn't answered: answer it (Reject all), F5. |
+| On a real site, act 2 or 3 never triggers | Use Page Down / Page Up inside the article text, not Home; or switch to the dense article. |
 | Extension seems dead | `chrome://extensions` → reload (↻). That keeps Sana's history. F5 the page. |
 | Laptop or projector fails | Play the backup video. |
 

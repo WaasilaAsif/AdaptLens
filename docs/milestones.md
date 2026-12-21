@@ -360,9 +360,11 @@ low (it then asks instead of acting).
 ## Before the presentation (2026-12-21)
 
 - Demo story mode, outside `src/` (the extension's code is unchanged): `demo/act-1.js`, `demo/act-2.js`,
-  `demo/after-demo.js` load a reader's history in the service worker console so the presentation's moments
-  happen on cue (reader view suggested on the dense article; dyslexia-friendly text applied by itself in act 2).
-  Rehearsed by `tests/demo/demo-story.spec.ts` (`playwright.demo.config.ts`, 7 passed). Script:
+  `demo/act-3.js`, `demo/after-demo.js` load a reader's history in the service worker console so the presentation's moments
+  happen on cue (reader view suggested on the dense article; dyslexia-friendly text applied by itself in act 2;
+  for a second reader, high-contrast mode and 150 % zoom applied by itself in act 3). The history covers every kind
+  of site, so the same story runs on Wikipedia and the Guardian (scene 7, `tests/demo-sites/`, 4 passed).
+  Rehearsed by `tests/demo/demo-story.spec.ts` (`playwright.demo.config.ts`, 9 passed). Script:
   `docs/compare-present-dramatic.md`.
 - "set a timer" / "timer laga do" / "timer ra set kon" open Study sessions: `study` is a classifier intent
   (`COMMAND_ACTIONS`); 118 seeded phrases (`author = seed`); data fixes (`Focus`, `ur `, empty row, 4 labels);

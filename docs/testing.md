@@ -1047,7 +1047,8 @@ python ml/train.py --selftest
 | 15.3 | E2E: 91 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
 | 15.5 | `python ml/train_intents.py --selftest` (needs scikit-learn, `pip install -r ml/requirements.txt`): "selftest passed". | [ ] | [ ] |
-| 15.6 | Before the demo only: `npx playwright test -c playwright.demo.config.ts` (after `npm run build`): 7 passed, with "Scene 1: suggestion after about 10 s" and "Scene 7: applied by itself after about 11 s". | [ ] | [ ] |
+| 15.6 | Before the demo only: `npx playwright test -c playwright.demo.config.ts` (after `npm run build`): 9 passed, with "Act 1: suggestion after" 10–16 s and "Act 2" / "Act 3: applied by itself after" about 10 s. | [ ] | [ ] |
+| 15.7 | Before the demo only, needs internet: `npx playwright test -c playwright.demo-sites.config.ts`: 4 passed (Wikipedia and the Guardian: hard-part marks, reader view suggested, focus mode from the command box, reader view with the article; act 2 on Wikipedia and act 3 on the Guardian applied by themselves). | [ ] | [ ] |
 
 What they cover:
 - `npm test` (Vitest + jsdom): storage, messages, every adaptation's
