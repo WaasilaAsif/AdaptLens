@@ -2,15 +2,16 @@
 import {
   EXPLAIN_DEPTHS,
   FLAG_ISSUES,
+  COMMAND_ACTIONS,
   HIGHLIGHT_COLOURS,
   INTENT_NAMES,
   INTERVENTION_IDS,
   SITE_CATEGORIES,
   TRAITS,
   type ActivityEvent,
+  type CommandAction,
   type CommandMemory,
   type IntentExample,
-  type IntentName,
   type Annotations,
   type ElementFlag,
   type ExplainDepth,
@@ -557,7 +558,7 @@ export function sanitiseCommands(stored: unknown): CommandMemory {
     for (const item of raw.examples) {
       if (!isRecord(item)) continue;
       const text = typeof item.text === 'string' ? item.text.trim().slice(0, MAX_REQUEST_LENGTH) : '';
-      const intent = INTENT_NAMES.includes(item.intent as IntentName) ? (item.intent as IntentName) : null;
+      const intent = COMMAND_ACTIONS.includes(item.intent as CommandAction) ? (item.intent as CommandAction) : null;
       const at = typeof item.at === 'string' && !Number.isNaN(Date.parse(item.at)) ? item.at : null;
       if (text !== '' && intent && at) examples.push({ text, intent, at });
     }
@@ -581,7 +582,7 @@ export function rememberCommand(memory: CommandMemory, id: string): CommandMemor
 }
 
 /** Keeps a phrase the user confirmed with "Did you mean…?" as a labelled example. */
-export function addIntentExample(memory: CommandMemory, text: string, intent: IntentName, now = new Date()): CommandMemory {
+export function addIntentExample(memory: CommandMemory, text: string, intent: CommandAction, now = new Date()): CommandMemory {
   const clean = text.trim().slice(0, MAX_REQUEST_LENGTH);
   if (clean === '') return memory;
   return { ...memory, examples: [...memory.examples, { text: clean, intent, at: now.toISOString() }].slice(-MAX_INTENT_EXAMPLES) };

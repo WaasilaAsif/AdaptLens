@@ -19,7 +19,7 @@ import { ensureShadowRoot, getShadowHost, removeShadowHost } from '../../content
 import { registerFonts } from '../../content/interventions/fonts';
 import { TOKENS_CSS } from '../../content/ui/ui-kit';
 import { reportError } from '../../content/guard';
-import { COMMANDS, exactCommand, INTENT_TEXT, listCommands, type Command } from './actions';
+import { COMMANDS, exactCommand, INTENT_TEXT, listCommands, turnOffCommand, type Command } from './actions';
 
 const KEY = 'command-box';
 const model: IntentModel | null = isIntentModel(shippedModel) ? shippedModel : null;
@@ -77,6 +77,7 @@ interface BoxState {
   previousFocus: Element | null;
   range: Range | null;
   run: RunIntent;
+  isOn: (id: string) => boolean;
   recent: string[];
   options: Option[];
   active: number;
@@ -106,7 +107,7 @@ export function isBoxOpen(): boolean {
 }
 
 /** Opens the box. `range` is the page selection at that moment, put back before an action needs it. */
-export async function openBox(range: Range | null, run: RunIntent): Promise<void> {
+export async function openBox(range: Range | null, run: RunIntent, isOn: (id: string) => boolean = () => false): Promise<void> {
   if (state) {
     part<HTMLInputElement>('command-input')?.focus();
     return;
@@ -117,6 +118,7 @@ export async function openBox(range: Range | null, run: RunIntent): Promise<void
     previousFocus: document.activeElement,
     range: range?.cloneRange() ?? null,
     run,
+    isOn,
     recent: memory.recent,
     options: [],
     active: -1,
@@ -207,10 +209,12 @@ function setOptions(groups: { title: string | null; options: Option[]; asking?: 
 }
 
 function commandOption(command: Command): Option {
+  // An adaptation that is already on: its name switches it off (a toggle), and the list says so.
+  const on = command.adaptation !== undefined && (state?.isOn(command.adaptation) ?? false);
   return {
     id: `al-cmd-${command.id}`,
-    name: command.label,
-    what: command.what,
+    name: on ? `${command.label} (on)` : command.label,
+    what: on ? 'On here. Enter turns it off.' : command.what,
     activate: () => void runCommand(command),
   };
 }
@@ -281,6 +285,9 @@ async function submit(text: string): Promise<void> {
   if (!state || text.trim() === '') return;
   const command = exactCommand(text, available());
   if (command) return runCommand(command);
+  // "turn off focus mode", "ruler off", "focus mode band karo": the named action, off.
+  const off = turnOffCommand(text, available());
+  if (off) return runCommand(off, true);
   if (!model) {
     setStatus("AdaptLens couldn't read requests on this device. Pick an action from the list.");
     return;
@@ -333,11 +340,13 @@ function noneOfThese(): void {
   setStatus('Try other words, or pick an action from the list.');
 }
 
-async function runCommand(command: Command): Promise<void> {
+async function runCommand(command: Command, off = false): Promise<void> {
   if (!state) return;
   state.recent = rememberCommand({ recent: state.recent, examples: [] }, command.id).recent;
   updateCommandMemory((memory) => rememberCommand(memory, command.id)).catch((error: unknown) => reportError('could not save recent actions', error));
-  const params = command.adaptation ? { adaptation: command.adaptation } : undefined;
+  // Typing the name of an adaptation that is on is a toggle: it switches it off.
+  const toggleOff = command.adaptation !== undefined && state.isOn(command.adaptation);
+  const params = { ...(command.adaptation ? { adaptation: command.adaptation } : {}), ...(off || toggleOff ? { off: true } : {}) };
   await runIntent({ action: command.intent, params, confidence: 1, source: 'command' }, command.label);
 }
 

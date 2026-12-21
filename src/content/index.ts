@@ -49,7 +49,7 @@ import {
 import { hideDebugPanel, isDebugPanelShown, showDebugPanel, updateDebugHardParts, updateDebugPanel } from './ui/debug-panel';
 import { startLabelling, stopLabelling } from './ui/label-prompt';
 import { currentPrediction, onVector, predictPageOnLoad, startPrediction } from './prediction';
-import { startReadAloud, stopReadAloud, stopReading } from '../features/read-aloud';
+import { isReading, startReadAloud, stopReadAloud, stopReading } from '../features/read-aloud';
 import {
   applyHardPartsFlag,
   goToHardPart,
@@ -95,6 +95,16 @@ function explainSituation() {
  */
 async function runIntent(intent: Intent, said: string): Promise<RunResult> {
   if (!running) return { ok: false, message: 'AdaptLens is not running on this page.' };
+  // "turn off focus mode", or the name of an adaptation that is already on (a toggle).
+  if (intent.params?.off) {
+    const named = intent.params.adaptation as InterventionId | undefined;
+    if (named !== undefined) return switchOffHere(named);
+    if (intent.action === 'read-aloud') {
+      if (!isReading()) return { ok: false, message: 'Nothing is being read aloud.' };
+      stopReading();
+      return { ok: true };
+    }
+  }
   switch (intent.action) {
     case 'declutter':
     case 'focus':
@@ -142,6 +152,25 @@ async function runIntent(intent: Intent, said: string): Promise<RunResult> {
       window.setTimeout(() => void openStudy().then((result) => !result.ok && showNotice(result.reason ?? CALM_FAILURE)), 0);
       return { ok: true };
   }
+}
+
+/**
+ * Switches one adaptation off from the command box, the same as its popup
+ * switch: off on this tab, off in every tab if it is shared, and learned as an
+ * Undo when AdaptLens had just applied it.
+ */
+function switchOffHere(id: InterventionId): RunResult {
+  const name = ADAPTATION_NAMES[id].charAt(0).toUpperCase() + ADAPTATION_NAMES[id].slice(1);
+  if (!activeIds().includes(id)) return { ok: false, message: `${name} isn't on here.` };
+  const result = toggleIntervention(id, false);
+  noteSwitchedOff(id);
+  if (!isPerTab(id) && !paused) {
+    setAdaptation(id, null).catch((error: unknown) => reportError('could not save that an adaptation was switched off', error));
+  }
+  afterInterventionsChanged();
+  if (!result.ok) return { ok: false, message: result.reason };
+  showNotice(`${name} is off.`);
+  return { ok: true };
 }
 
 const STUDY = { running: () => running };
@@ -332,7 +361,7 @@ async function activate(settings: Settings): Promise<void> {
   applyResearchSettings(settings);
   await startAnnotations({ toolbar: settings.selectionToolbar, onCounts: () => {} });
   startExplain({ situation: explainSituation });
-  startCommands({ run: runIntent });
+  startCommands({ run: runIntent, isOn: (id) => activeIds().includes(id as InterventionId) });
   startStudyFeature(STUDY);
 }
 

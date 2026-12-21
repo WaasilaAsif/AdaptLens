@@ -148,7 +148,9 @@ test('typing "undo" switches off the last change; an exact action name runs it a
 test('unclear text gets "Did you mean…?" with three options; the pick runs and is stored as a labelled example', async () => {
   const page = await openSample(handle, 'dense-article.html');
   await open(page);
-  await input(page).fill('blue elephants');
+  // Unclear on purpose, with "Calmer, dimmer colours" among the guesses (check
+  // with `python ml/check_phrases.py "my eyes"` after retraining).
+  await input(page).fill('my eyes');
   await page.keyboard.press('Enter');
   const list = host(page).getByRole('listbox');
   await expect(list.getByRole('group', { name: 'Did you mean…?' })).toBeVisible();
@@ -166,7 +168,7 @@ test('unclear text gets "Did you mean…?" with three options; the pick runs and
   await expect.poll(() => active(page)).toEqual(['migraine']);
   const examples = (await stored()).commands?.examples ?? [];
   expect(examples).toHaveLength(1);
-  expect(examples[0]).toMatchObject({ text: 'blue elephants', intent: 'too-bright' });
+  expect(examples[0]).toMatchObject({ text: 'my eyes', intent: 'too-bright' });
   await page.close();
 });
 
@@ -188,6 +190,46 @@ test('"None of these" goes back to the list; "restore the page" switches everyth
   await page.keyboard.press('Enter');
   await expect.poll(() => active(page)).toEqual([]);
   await expect(page.locator('adaptlens-ui').getByTestId('notice')).toContainText('Page restored');
+  await page.close();
+});
+
+test('an adaptation\'s name is a toggle; "turn off …" and "… band karo" switch it off; the list says what is on', async () => {
+  const page = await openSample(handle, 'cluttered.html');
+  const notice = page.locator('adaptlens-ui[data-adaptlens-host="notice"]').getByRole('status');
+  await open(page);
+  await input(page).fill('Focus mode');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => active(page)).toEqual(['focus-mode']);
+
+  // The list marks it as on, and its name now switches it off.
+  await open(page);
+  await expect(host(page).getByRole('option', { name: /Focus mode \(on\)/ })).toContainText('On here. Enter turns it off.');
+  await input(page).fill('focus mode');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => active(page)).toEqual([]);
+  await expect(notice).toContainText('Focus mode is off.');
+
+  // "turn off …" in English, "… band karo" in Roman Urdu.
+  const pairs = [
+    ['Reading ruler', 'turn off the reading ruler', 'reading-ruler'],
+    ['Focus mode', 'focus mode band karo', 'focus-mode'],
+  ] as const;
+  for (const [name, offText, id] of pairs) {
+    await open(page);
+    await input(page).fill(name);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => active(page), name).toEqual([id]);
+    await open(page);
+    await input(page).fill(offText);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => active(page), offText).toEqual([]);
+  }
+
+  // Already off: it says so instead of doing nothing.
+  await open(page);
+  await input(page).fill('ruler off');
+  await page.keyboard.press('Enter');
+  await expect(notice).toContainText("The reading ruler isn't on here.");
   await page.close();
 });
 

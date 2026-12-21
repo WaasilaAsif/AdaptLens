@@ -277,12 +277,21 @@ export const INTENT_NAMES: readonly IntentName[] = [
 ];
 
 /**
+ * What the command box's classifier can name: every request above, plus
+ * 'study' ("set a timer", "I need to study"), which opens Study sessions.
+ * 'study' is not an adaptation, so it has no bandit arm and no intentPrefs.
+ */
+export type CommandAction = IntentName | 'study';
+
+export const COMMAND_ACTIONS: readonly CommandAction[] = [...INTENT_NAMES, 'study'];
+
+/**
  * A phrase the user typed and then confirmed with "Did you mean…?": a new
  * labelled example for training (ml/train_intents.py reads the export).
  */
 export interface IntentExample {
   text: string;
-  intent: IntentName;
+  intent: CommandAction;
   /** ISO date-time. */
   at: string;
 }

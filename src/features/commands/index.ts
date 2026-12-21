@@ -10,6 +10,7 @@ import type { RunIntent } from './box';
 let running = false;
 let listeners: AbortController | null = null;
 let run: RunIntent = () => ({ ok: false });
+let isOn: (id: string) => boolean = () => false;
 let box: typeof import('./box') | null = null;
 
 export function commandsAvailable(): boolean {
@@ -24,7 +25,7 @@ async function openUnsafe(): Promise<boolean> {
   performance.mark('adaptlens:command-open');
   const range = selectedRange();
   box ??= await import('./box');
-  await box.openBox(range, run);
+  await box.openBox(range, run, isOn);
   performance.measure('adaptlens:command-shown', 'adaptlens:command-open');
   return true;
 }
@@ -48,12 +49,15 @@ function onKeyDown(event: KeyboardEvent): void {
 
 export interface CommandOptions {
   run: RunIntent;
+  /** Whether an adaptation is on in this tab: the list says so, and its name then switches it off. */
+  isOn?: (id: string) => boolean;
 }
 
 export function startCommands(options: CommandOptions): void {
   if (running) return;
   running = true;
   run = options.run;
+  isOn = options.isOn ?? (() => false);
   listeners = new AbortController();
   document.addEventListener('keydown', guarded('command box shortcut', onKeyDown, closeCommandBox), { signal: listeners.signal, capture: true });
 }
