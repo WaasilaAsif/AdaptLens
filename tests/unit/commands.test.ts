@@ -12,7 +12,7 @@ import {
   rememberCommand,
   sanitiseCommands,
 } from '../../src/shared/storage';
-import { COMMANDS, exactCommand, INTENT_TEXT, listCommands } from '../../src/features/commands/actions';
+import { COMMANDS, exactCommand, INTENT_TEXT, listCommands, turnOffCommand } from '../../src/features/commands/actions';
 import { INTENT_NAMES, INTERVENTION_IDS, type CommandMemory, type StoredUserModel } from '../../src/shared/types';
 import { requestedText } from '../../src/intelligence/explain';
 
@@ -164,6 +164,33 @@ describe('command box actions', () => {
   });
 });
 
+describe('switching off from the command box', () => {
+  const off = (text: string) => turnOffCommand(text)?.id ?? null;
+
+  it('finds the named action when the text asks for it off, in all three languages', () => {
+    expect(off('turn off focus mode')).toBe('focus-mode');
+    expect(off('Focus mode off')).toBe('focus-mode');
+    expect(off('ruler off')).toBe('reading-ruler');
+    expect(off('switch off the reading ruler')).toBe('reading-ruler');
+    expect(off('close reader view')).toBe('reader-view');
+    expect(off('disable low vision')).toBe('low-vision');
+    expect(off('migraine mode off please')).toBe('migraine');
+    expect(off('stop reading')).toBe('read-aloud');
+    expect(off('focus mode band karo')).toBe('focus-mode');
+    expect(off('ruler hatao')).toBe('reading-ruler');
+    expect(off('focus mode ra khamosh kon')).toBe('focus-mode');
+  });
+
+  it('leaves everything else to the classifier', () => {
+    expect(off('ads hatao please')).toBeNull(); // declutter, not "off"
+    expect(off('focus mode')).toBeNull(); // the name alone: a toggle, handled by its exact name
+    expect(off('this is too cluttered')).toBeNull();
+    expect(off('i keep losing my place')).toBeNull();
+    expect(off('turn it off')).toBeNull(); // no name: "undo" is for that
+    expect(off('offline reading profile')).toBeNull(); // "off" only as a whole word
+  });
+});
+
 describe('what the command box stores', () => {
   it('remembers recent actions, most recent first, without repeats, capped', () => {
     let memory: CommandMemory = { recent: [], examples: [] };
@@ -192,11 +219,12 @@ describe('what the command box stores', () => {
         { text: '', intent: 'focus', at: '2026-12-19T10:00:00Z' },
         { text: 'ok', intent: 'focus', at: 'yesterday' },
         { text: 'y'.repeat(500), intent: 'focus', at: '2026-12-19T10:00:00Z' },
+        { text: 'set a timer', intent: 'study', at: '2026-12-19T10:00:00Z' },
         'nope',
       ],
     });
     expect(clean.recent).toEqual(['focus-mode', 'restore']);
-    expect(clean.examples.map((example) => example.intent)).toEqual(['declutter', 'focus']);
+    expect(clean.examples.map((example) => example.intent)).toEqual(['declutter', 'focus', 'study']);
     expect(clean.examples[1]?.text).toHaveLength(200);
   });
 

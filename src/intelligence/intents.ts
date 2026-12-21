@@ -5,21 +5,19 @@
 // same arithmetic, so the browser gives the same probabilities as Python
 // (checked by a unit test on fixed phrases). Pure, no DOM.
 
-import { INTENT_NAMES, type IntentName } from '../shared/types';
+import { COMMAND_ACTIONS, INTENT_NAMES, type CommandAction, type IntentName } from '../shared/types';
 
-export { INTENT_NAMES, type IntentName };
+export { COMMAND_ACTIONS, INTENT_NAMES, type CommandAction, type IntentName };
 
 /** Where an intent came from: the classifier, an exact action name (command palette), or a "Did you mean…?" pick. */
 export type IntentSource = 'typed' | 'command' | 'choice';
 
 /** Every input becomes one of these, and goes through the engine and the controller. */
-/** What the command box can run: a request the classifier knows, or an action only typed or picked by name. */
-export type CommandAction = IntentName | 'study';
-
 export interface Intent {
   action: CommandAction;
   /** For a command naming one adaptation ("Reading ruler"): which one. */
-  params?: { adaptation?: string };
+  /** `off`: switch the named adaptation (or reading aloud) off, e.g. "turn off focus mode". */
+  params?: { adaptation?: string; off?: boolean };
   confidence: number;
   source: IntentSource;
 }
@@ -133,7 +131,7 @@ export function intentProbabilities(model: IntentModel, text: string): number[] 
 }
 
 export interface Ranked {
-  action: IntentName;
+  action: CommandAction;
   probability: number;
 }
 
@@ -141,15 +139,15 @@ export interface Ranked {
 export function rankIntents(model: IntentModel, text: string): Ranked[] {
   const probabilities = intentProbabilities(model, text);
   return model.intents
-    .map((name, i) => ({ action: name as IntentName, probability: probabilities[i] ?? 0 }))
-    .filter((entry) => (INTENT_NAMES as readonly string[]).includes(entry.action))
+    .map((name, i) => ({ action: name as CommandAction, probability: probabilities[i] ?? 0 }))
+    .filter((entry) => (COMMAND_ACTIONS as readonly string[]).includes(entry.action))
     .sort((a, b) => b.probability - a.probability);
 }
 
 /**
  * Sure enough to act straight away: the top intent has at least this
  * probability. Below it, AdaptLens asks "Did you mean…?" with the top three.
- * With 9 intents, chance is 0.11; 0.5 means the model clearly prefers one.
+ * With 11 intents, chance is 0.09; 0.5 means the model clearly prefers one.
  */
 export const ACT_AT = 0.5;
 

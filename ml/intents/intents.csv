@@ -172,14 +172,14 @@ concentrate me help karo,focus,ur,waasila
 ek hi line tab se parh rha hoo,focus,ur,waasila
 توجہ دینے میں مدد کرو,focus,ur,waasila
 ok ab me parhne laga hoo,focus,ur,waasila
-ye font bohat chota hai,easier-reading,ur,waasila
+ye font bohat chota hai,bigger-text,ur,waasila
 ye font parha nhi ja rha,easier-reading,ur,waasila
 lines bohat pass pass hai,easier-reading,ur,waasila
 lines ke darmyan space karo,easier-reading,ur,waasila
 words apas me mix ho rhe hai,easier-reading,ur,waasila
 parha nhi ja rha kuch ,easier-reading,ur,waasila
-zoom kitna chota hai,easier-reading,ur,waasila
-text boht chota hai,easier-reading,ur,waasila
+zoom kitna chota hai,bigger-text,ur,waasila
+text boht chota hai,bigger-text,ur,waasila
 الفاظ آپس میں مل رہے ہیں,easier-reading,ur,waasila
 لائنوں میں فاصلہ بڑھاؤ,easier-reading,ur,waasila
 فونٹ بدل دو,easier-reading,ur,waasila
@@ -192,16 +192,16 @@ text thora bara kar do please,bigger-text,ur,waasila
 فونٹ بڑا کر دو,bigger-text,ur,waasila
 لکھائی بہت چھوٹی ہے,bigger-text,ur,waasila
 kitna chuna likha hua hai,bigger-text,ur,waasila
-text bohat halka hai,more-contrast,ur ,waasila
-words sahi nazar nhi a rhe,more-contrast,ur ,waasila
-grey text parha nahi ja raha,more-contrast,ur ,waasila
-contrast barhao,more-contrast,ur ,waasila
-rang bohat halke hain,more-contrast,ur ,waasila
-colors bohat halke hain,more-contrast,ur ,waasila
-colors bohat light hai,more-contrast,ur ,waasila
-background aur text mein farq hi nahi,more-contrast,ur ,waasila
-کنٹراسٹ بڑھاؤ,more-contrast,ur ,waasila
-لکھائی صاف نظر نہیں آ رہی,more-contrast,ur ,waasila
+text bohat halka hai,more-contrast,ur,waasila
+words sahi nazar nhi a rhe,more-contrast,ur,waasila
+grey text parha nahi ja raha,more-contrast,ur,waasila
+contrast barhao,more-contrast,ur,waasila
+rang bohat halke hain,more-contrast,ur,waasila
+colors bohat halke hain,more-contrast,ur,waasila
+colors bohat light hai,more-contrast,ur,waasila
+background aur text mein farq hi nahi,more-contrast,ur,waasila
+کنٹراسٹ بڑھاؤ,more-contrast,ur,waasila
+لکھائی صاف نظر نہیں آ رہی,more-contrast,ur,waasila
 roshni bohat ziada hai,too-bright,ur,waasila
 kitna bright hai,too-bright,ur,waasila
 screen kitnii bright hai,too-bright,ur,waasila
@@ -216,7 +216,7 @@ parh ke sunao,read-aloud,ur,waasila
 ye bolo kia likha hai,read-aloud,ur,waasila
 parh ke batao kia likha hai,read-aloud,ur,waasila
 awaaz me parho,read-aloud,ur,waasila
-ab ye kia bakwaas likhi hai,read-aloud,ur,waasila
+ab ye kia bakwaas likhi hai,explain,ur,waasila
 mujhe sunao ye parhao nhi,read-aloud,ur,waasila
 ye paragraph parho,read-aloud,ur,waasila
 poora paragraph parh do,read-aloud,ur,waasila
@@ -267,16 +267,16 @@ e chizaye ezafi ra az safha door kon,declutter,fa,Farida
 safha ra sada tar besaz,declutter,fa,Farida
 diga chiz e ezafi neshan nata,declutter,fa,Farida
 safha ra kam muratab kon,declutter,fa,Farida
-mikhom ba arami bekhanom,Focus,fa,Farida
-mikhom ba tamarkoz bekhanom,Focus,fa,Farida
-focus mode ra on kon,Focus,fa,Farida
-hawasam part mesha safha ra sada kon,Focus,fa,Farida
-distraction ha ra kam kon,Focus,fa,Farida
-lotfan halat e focus ra faal kon,Focus,fa,Farida
-"mikhom faqat matn ra bebinom,",Focus,fa,Farida
-faqat neveshta ra pesh e chashmam beman,Focus,fa,Farida
-background ra sada kon,Focus,fa,Farida
-namitanom focus konom chizaye ezafi ra band kon,Focus,fa,Farida
+mikhom ba arami bekhanom,focus,fa,Farida
+mikhom ba tamarkoz bekhanom,focus,fa,Farida
+focus mode ra on kon,focus,fa,Farida
+hawasam part mesha safha ra sada kon,focus,fa,Farida
+distraction ha ra kam kon,focus,fa,Farida
+lotfan halat e focus ra faal kon,focus,fa,Farida
+"mikhom faqat matn ra bebinom,",focus,fa,Farida
+faqat neveshta ra pesh e chashmam beman,focus,fa,Farida
+background ra sada kon,focus,fa,Farida
+namitanom focus konom chizaye ezafi ra band kon,focus,fa,Farida
 matn ra asan tar kon,easier-reading,fa,Farida
 neveshta ra asan tar kon,easier-reading,fa,Farida
 khondan e in matn baram mushkel ast,easier-reading,fa,Farida
@@ -317,4 +317,161 @@ noor e screen besyar zyad ast,too-bright,fa,Farida
 brightness ra payeen kon,too-bright,fa,Farida
 chashmam az roshani e safha dard megira,too-bright,fa,Farida
 e safha besyar roshan manda kamash kon,too-bright,fa,Farida
-,,,Farida
+set a timer,study,en,seed
+set timer,study,en,seed
+start a timer,study,en,seed
+set a 25 minute timer,study,en,seed
+start a pomodoro,study,en,seed
+pomodoro please,study,en,seed
+i need to study,study,en,seed
+start a study session,study,en,seed
+help me study,study,en,seed
+time my reading,study,en,seed
+give me a countdown,study,en,seed
+i want to work for 30 minutes,study,en,seed
+make a to-do list,study,en,seed
+add a task,study,en,seed
+i have homework to finish,study,en,seed
+let's study for an hour,study,en,seed
+keep track of my time,study,en,seed
+remind me to take a break,study,en,seed
+timer for 10 minutes,study,en,seed
+start studying,study,en,seed
+timer laga do,study,ur,seed
+timer set karo,study,ur,seed
+25 minute ka timer lagao,study,ur,seed
+parhai shuru karni hai,study,ur,seed
+mujhe parhai karni hai,study,ur,seed
+study session shuru karo,study,ur,seed
+pomodoro lagao,study,ur,seed
+waqt ka hisaab rakho,study,ur,seed
+kaam ki list banao,study,ur,seed
+homework karna hai,study,ur,seed
+aadhe ghante ka timer,study,ur,seed
+break ka yaad dila dena,study,ur,seed
+ٹائمر لگا دو,study,ur,seed
+پڑھائی شروع کرنی ہے,study,ur,seed
+کاموں کی فہرست بناؤ,study,ur,seed
+آدھے گھنٹے کا ٹائمر,study,ur,seed
+timer ra set kon,study,fa,seed
+yak timer bogzar,study,fa,seed
+timer e 25 daqiqa bogzar,study,fa,seed
+mikhom dars bekhanom,study,fa,seed
+waqt e dars khandan ast,study,fa,seed
+jalasa e motalea ra shoru kon,study,fa,seed
+lest e kar ha ra besaz,study,fa,seed
+waqtam ra hesab kon,study,fa,seed
+pomodoro ra shoru kon,study,fa,seed
+baraye yak saat dars mikhanom,study,fa,seed
+تایمر بگذار,study,fa,seed
+می‌خواهم درس بخوانم,study,fa,seed
+جلسه مطالعه را شروع کن,study,fa,seed
+ma'na e in kalema chist,explain,fa,seed
+in ra baram tozih bede,explain,fa,seed
+in jomla ra wazeh kon,explain,fa,seed
+namefahmam ein chi ast,explain,fa,seed
+in kalema ra sharh bede,explain,fa,seed
+sada tar tozih bede,explain,fa,seed
+ein chi ma'na dara,explain,fa,seed
+in paragraph ra baram befahman,explain,fa,seed
+این کلمه یعنی چه,explain,fa,seed
+این را توضیح بده,explain,fa,seed
+اس لفظ کا مطلب بتاؤ,explain,ur,seed
+یہ سمجھاؤ,explain,ur,seed
+in ra baram bekhan,read-aloud,fa,seed
+matn ra ba awaz bekhan,read-aloud,fa,seed
+baland bekhan,read-aloud,fa,seed
+in paragraph ra bekhan,read-aloud,fa,seed
+mikhom beshnawam,read-aloud,fa,seed
+safha ra baram bekhan,read-aloud,fa,seed
+ba seda bekhan,read-aloud,fa,seed
+neveshta ra bolan bekhan,read-aloud,fa,seed
+این را برایم بخوان,read-aloud,fa,seed
+با صدای بلند بخوان,read-aloud,fa,seed
+آواز میں پڑھو,read-aloud,ur,seed
+یہ سنا دو,read-aloud,ur,seed
+bargard,undo,fa,seed
+in taghir ra pas begir,undo,fa,seed
+akharin taghir ra laghw kon,undo,fa,seed
+in ra nemikhastam,undo,fa,seed
+qabli behtar bud,undo,fa,seed
+undo kon,undo,fa,seed
+in taghir ra hazf kon,undo,fa,seed
+pas begir,undo,fa,seed
+برگردان,undo,fa,seed
+این تغییر را لغو کن,undo,fa,seed
+یہ تبدیلی واپس لو,undo,ur,seed
+انڈو کرو,undo,ur,seed
+hama chiz ra mesl e awal kon,restore,fa,seed
+safha ra be halat e asli bargardan,restore,fa,seed
+hama taghirat ra hazf kon,restore,fa,seed
+hama ra khamosh kon,restore,fa,seed
+safha e asli ra neshan bede,restore,fa,seed
+reset kon,restore,fa,seed
+hama chiz ra pak kon,restore,fa,seed
+همه چیز را مثل اول کن,restore,fa,seed
+صفحه اصلی را نشان بده,restore,fa,seed
+سب ری سیٹ کرو,restore,ur,seed
+سب کچھ بند کر دو,restore,ur,seed
+increase the contrast,more-contrast,en,seed
+the text blends into the background,more-contrast,en,seed
+i can't tell the text from the background,more-contrast,en,seed
+make the text darker,more-contrast,en,seed
+the colours are washed out,more-contrast,en,seed
+high contrast mode,more-contrast,en,seed
+the letters are too pale,more-contrast,en,seed
+sharper colours please,more-contrast,en,seed
+the text needs to stand out more,more-contrast,en,seed
+everything looks faded,more-contrast,en,seed
+رنگ بہت ہلکے ہیں,more-contrast,ur,seed
+تحریر گہری کرو,more-contrast,ur,seed
+اشتہار بہت زیادہ ہیں,declutter,ur,seed
+فالتو چیزیں ہٹاؤ,declutter,ur,seed
+میری توجہ نہیں لگ رہی,focus,ur,seed
+میں لائن بھول جاتا ہوں,focus,ur,seed
+پڑھنا مشکل ہو رہا ہے,easier-reading,ur,seed
+فونٹ آسان کرو,easier-reading,ur,seed
+ٹیکسٹ بڑا کرو,bigger-text,ur,seed
+زوم کرو,bigger-text,ur,seed
+سکرین بہت روشن ہے,too-bright,ur,seed
+آنکھوں میں چبھ رہا ہے,too-bright,ur,seed
+matn ra baram bekhan,read-aloud,fa,Farida
+neveshta ra baram bekhan,read-aloud,fa,Farida
+read aloud ra on kon,read-aloud,fa,Farida
+mikhom matn ra gosh konom bekhanesh,read-aloud,fa,Farida
+text to speech ra faal kon,read-aloud,fa,Farida
+e safha ra ba seda baram bekhan,read-aloud,fa,Farida
+matn ra beshnowom,read-aloud,fa,Farida
+lotfan neveshta ha ra boland bekhan,read-aloud,fa,Farida
+baram bekhan ke khodom nakhanom,read-aloud,fa,Farida
+namikhom khodom bekhanom sedash kon,read-aloud,fa,Farida
+e qesmat ra baram tashreeh kon,explain,fa,Farida
+e qesmat ra baram  beshter tashreeh kon,explain,fa,Farida
+e jumla chi mani meda,explain,fa,Farida
+mani e e jumla ra baram begu,explain,fa,Farida
+lotfan sada baram begu,explain,fa,Farida
+e mozoo ra dorost namifahmom tashreeh kon,explain,fa,Farida
+mafhoom e e matn chi ast,explain,fa,Farida
+e neveshta chi mega,explain,fa,Farida
+e qesmat ra asan tashreeh kon,explain,fa,Farida
+baram ba zaban e sada begu ke chi ast,explain,fa,Farida
+e tagheer ra pas kon,undo,fa,Farida
+e tagheer ra wapas kon,undo,fa,Farida
+undo ra bezan,undo,fa,Farida
+tagheer e akhri ra laghw kon,undo,fa,Farida
+az hamin tagheer bargard,undo,fa,Farida
+e kar ra ke kardi wapas kon,undo,fa,Farida
+change ra wapas kon lotfan,undo,fa,Farida
+hamo halat e qabli ra biar,undo,fa,Farida
+e ra namikhom,undo,fa,Farida
+na e tagheer ra namikhom wapasash kon,undo,fa,Farida
+hama setting ha ra reset kon,restore,fa,Farida
+hama setting ha ra mesle awalash kon,restore,fa,Farida
+setting haye asli ra bargardan,restore,fa,Farida
+setting haye asli ra dobara biar,restore,fa,Farida
+safha ra mesle awal besaz,restore,fa,Farida
+hama chiz ra ba halat e awal bargardan,restore,fa,Farida
+default setting ra faal kon,restore,fa,Farida
+setting haye qabli ra wapas biar,restore,fa,Farida
+hama tagheer ha ra reset kon,restore,fa,Farida
+safha ra hamo qesam jor kon ke awal bod,restore,fa,Farida

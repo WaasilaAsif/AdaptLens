@@ -954,6 +954,8 @@ Same setup. Open the **cluttered** sample, click once in the page.
 
 | C.15 | Alt+Shift+K, look at the top of the box. | "Ask AdaptLens" with a small grey **Beta** next to it (plain text, no box around it). Dashboard → About says the command box is in beta and understands more ways of asking as phrases are added. | [ ] | [ ] |
 | C.16 | Alt+Shift+K, type `the grey text is hard to see`, Enter. Undo. | Low-vision mode comes on, "because you asked". Undo turns it off. | [ ] | [ ] |
+| C.17 | Alt+Shift+K, type `set a timer`, Enter. Esc. Then Alt+Shift+K, `timer laga do`, Enter. Esc. Then Alt+Shift+K, `timer ra set kon`, Enter. | Each time the Study session to-do list opens with the cursor in **Add a task**; Esc closes it. | [ ] | [ ] |
+| C.18 | Alt+Shift+K, type `Focus mode`, Enter. Alt+Shift+K again and look at the list. Type `focus mode`, Enter. Then turn the reading ruler on the same way and type `ruler off`; then `ruler off` once more. | Focus mode comes on. The list shows **Focus mode (on)**, "On here. Enter turns it off." Typing its name again switches it off: "Focus mode is off." `ruler off` switches the ruler off; the second time: "The reading ruler isn't on here." `focus mode band karo` works the same. | [ ] | [ ] |
 
 ## Phase T — Appearance: themes (after C) — 10 min
 
@@ -1041,10 +1043,11 @@ python ml/train.py --selftest
 | # | Expected | W | F |
 |---|---|---|---|
 | 15.1 | Typecheck: no output. | [ ] | [ ] |
-| 15.2 | Unit tests: 363 passed (38 files). On a busy laptop the reader-view test "declines a page too big to extract quickly" can hit its 5-second limit; run `npx vitest run tests/unit/reader-view.test.ts` alone and it passes. | [ ] | [ ] |
-| 15.3 | E2E: 89 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
+| 15.2 | Unit tests: 365 passed (38 files). On a busy laptop the reader-view test "declines a page too big to extract quickly" can hit its 5-second limit; run `npx vitest run tests/unit/reader-view.test.ts` alone and it passes. | [ ] | [ ] |
+| 15.3 | E2E: 91 passed (it includes the undo check, and after every test the "Restore this page" check). | [ ] | [ ] |
 | 15.4 | train.py: "selftest passed". | [ ] | [ ] |
 | 15.5 | `python ml/train_intents.py --selftest` (needs scikit-learn, `pip install -r ml/requirements.txt`): "selftest passed". | [ ] | [ ] |
+| 15.6 | Before the demo only: `npx playwright test -c playwright.demo.config.ts` (after `npm run build`): 7 passed, with "Scene 1: suggestion after about 10 s" and "Scene 7: applied by itself after about 11 s". | [ ] | [ ] |
 
 What they cover:
 - `npm test` (Vitest + jsdom): storage, messages, every adaptation's

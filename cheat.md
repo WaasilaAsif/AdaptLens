@@ -7,7 +7,7 @@ On a Mac, use Option instead of Alt.
 
 | Keys | What it does |
 |---|---|
-| **Alt+Shift+Z** | **Restore this page.** Switches every AdaptLens change off on this page, at once. |
+| **Alt+Shift+Z**0 | **Restore this page.** Switches every AdaptLens change off on this page, at once. |
 | **Alt+Shift+A** | Jumps to the AdaptLens card that is showing: a suggestion or a "turned on" notice. |
 | **Alt+Shift+K** | Opens the command box: ask AdaptLens in your own words (English, Urdu or Farsi). |
 | **Alt+Shift+E** | Explains the selected text. Also works inside reader view. |
@@ -37,6 +37,8 @@ The countdown pauses while the mouse is over a card or focus is inside it.
 | **Home / End** | First or last option. |
 | **Tab** | Moves out of the text field to the buttons. |
 | **Esc** | Closes the box. |
+| An adaptation's name when it is on (e.g. `focus mode`) | Switches it off: the name is a toggle. The list shows it as "(on)". |
+| `turn off focus mode`, `ruler off`, `close reader view`, `stop reading`, `focus mode band karo`, `ruler hatao`, `focus mode ra khamosh kon` | Switches that one off. |
 
 ## Selecting text
 

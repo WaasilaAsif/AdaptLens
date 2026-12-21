@@ -131,6 +131,21 @@ test('command box: to-do list → task timer → drift nudge → back to it → 
   expect(stored.active?.taskId).toBe(stored.tasks[1]!.id);
 });
 
+test('command box: "set a timer" and "timer laga do" open the to-do list (classifier, not the exact name)', async () => {
+  const page = await openSample(handle, 'long-article.html');
+  for (const said of ['set a timer', 'timer laga do']) {
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Alt+Shift+K');
+    await expect(card(page, 'command-box').getByRole('combobox')).toBeFocused();
+    await page.keyboard.type(said);
+    await page.keyboard.press('Enter');
+    await expect(panel(page), said).toBeVisible();
+    await expect(panel(page).getByRole('textbox', { name: 'Add a task' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+  }
+});
+
 test('popup: start studying; "Not now" counts as undo; Stop keeps the task; unfinished tasks stay; export and Delete everything', async () => {
   test.setTimeout(90_000);
   const page = await openSample(handle, 'long-article.html');

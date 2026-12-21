@@ -15,7 +15,7 @@ words, and its limits. Start with the viva quick reference below.
 | `features/hard-parts` (A) | Marks where a page gets hard, before the reader gets there, and lets AdaptLens offer help just before a hard part. | Per paragraph: 0.4 × sentence length + 0.25 × syllables per word + 0.15 × share of long words + 0.2 × packing, each scaled 0–1, then 80 % text + 20 % page difficulty. Hard = score ≥ 0.55 **and** in the hardest 40 % of the page. | Readability formulas are English-only; long words stand in for rare words (no word-frequency list). |
 | `features/explain` + `explain-depth.ts` (B) | Explains selected text next to it: a WordNet definition at once, then Gemini Nano on this device at the reader's preferred depth. | Depth = Thompson sampling over Simple / Normal / Detailed per kind of site; prior Beta(6, 1) for the default (from reading-difficulty trait or "struggling" now → Simple, else Normal) and Beta(1, 2) for the others; switching depth = "undone" for the old one, reading an answer to the end = "kept". | English only (Gemini Nano has no Urdu or Farsi); a cold model takes ~10 s; the definition list only covers the words WordNet ranks as common. |
 | `features/explain/dictionary.ts` (B) | Finds a word's definition among 82,000 WordNet words without building a big object. | Each letter file is a sorted word array plus a parallel definitions array; binary search finds a word in ≤ 17 comparisons (log₂ of the largest letter's ~9,000 words). Measured against a plain object and a DAWG (compressed trie): smallest file, half the memory, 6× faster parse. | Definitions are 85 % of the bytes, so the key format barely changes the download. |
-| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered") into one of 10 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 152 English phrases after the more-contrast split: held-out 0.68, cross-validated 0.65; phrasings far from the examples get a question, not an action. The team adds phrases, and a separate 30-phrase examiner file is never trained on. |
+| `intents.ts` + `ml/train_intents.py` (C) | Turns a typed request ("this is too cluttered", "timer laga do") into one of 11 actions, on the device. | TF-IDF over word 1–2-grams and character 2–4-grams (each block L2-normalised) → multinomial logistic regression → softmax; act if the top probability ≥ 0.5, else ask "Did you mean…?" with the top 3. | 476 phrases (en 182, ur 142, fa 152; 21 Dec): held-out 0.64, cross-validated 0.65; phrasings far from the examples get a question, not an action. The team adds phrases; a separate examiner file (never trained on) is set up but still empty. |
 | `shared/theme.ts` (after C) | AdaptLens's own look: three themes × light / dark / match system, chosen by the reader. | Each theme gives background, text and accent; every other colour is a mix of those, searched for the lightest that still passes WCAG (4.6:1 quiet text, 3.1:1 borders). A unit test checks 22 pairs in all six sets. | Only AdaptLens's own UI; the page and the adaptations keep their colours. |
 | `chooseForIntent` in `bandit.ts` (C) | Picks which adaptation answers a request, learned per user and per request. | Thompson sampling over the request's candidates; the usual answer starts at Beta(2, 1), the others at Beta(1, 1), plus this user's kept/undone counts for that request. | A request with one candidate ("bigger text" → low-vision mode) has nothing to learn yet. |
 | `drift.ts` (E) | How likely the reader has drifted from their study goal. | max(return, 0.35 × tab switches + 0.2 × hidden share + 0.2 × idle share + 0.25 × stall), each 0–1; return = back after 5–15 s away; stall = no forward progress for 1–3 min. Smoothed (60 % new) with hysteresis: drifting from 0.5, back below 0.3. | Weights are reasoned, not fitted; leaving the tab to look something up for the study counts as drifting. |
@@ -1607,3 +1607,81 @@ paragraphs and the sensing summary only.
 moments, highlights made) with "Export highlights as notes" as Markdown; an
 insights page; session and break lengths learned from when this reader's focus
 drops.
+
+## Before the presentation — "set a timer" and seeded phrases (2026-12-21)
+
+- **Problem.** Typing "set timer" in the command box did nothing useful:
+  "Start studying" could only be run by its exact name, because the classifier
+  had no phrases for it. The shipped model had also been trained with
+  `Focus` (capital F) as an 11th intent, which the extension ignored, so the
+  Farsi focus phrases went nowhere.
+- **Change.** `study` is now a classifier intent (`COMMAND_ACTIONS` in
+  `src/shared/types.ts` = the 10 requests + `study`). It opens Study sessions,
+  exactly like the action's name. It is not an adaptation, so it has no
+  bandit arm and no `intentPrefs`; "Did you mean…?" can offer it ("Start a
+  study session with a timer"), and a confirmed phrase for it is kept as a
+  training example like any other.
+- **Data.** The owner asked for seeded phrases throughout: 118 rows with
+  `author = seed` (study/timer in English, Roman Urdu, Urdu script and Roman
+  Farsi/Persian script; Farsi explain, read-aloud, undo, restore, which had
+  none; 10 more English more-contrast; two Urdu-script phrases per intent).
+  The team's rows were kept, with three fixes: `Focus` → `focus`, `ur ` →
+  `ur`, an empty row removed; and four labels changed where the same words
+  had two answers or the meaning was size (row "ab ye kia bakwaas likhi hai"
+  → explain; "font/zoom/text … chota hai" → bigger-text).
+- **Guard.** `ml/train_intents.py` now trims and lower-cases intent and
+  language names and stops with a message on an intent the extension doesn't
+  know (`KNOWN_INTENTS`), so a typo can't silently become a new intent again.
+- **Result.** 436 phrases, 11 intents: held-out 0.651, 5-fold 0.628 (en 0.62,
+  fa 0.64, ur 0.63); study 0.92 held out. Every phrase in the demo script
+  (`docs/compare-present.md`, scene 1d) acts at 0.79–0.98, checked with
+  `ml/check_phrases.py`. Still below 0.85 for most intents: the command box
+  stays labelled Beta, and the examiner file is still empty.
+- **Team retrain (same evening).** Farida added 40 Farsi phrases (explain,
+  read-aloud, undo, restore, 10 each) and the team retrained: 476 phrases,
+  held-out 0.639, 5-fold 0.645. Every demo phrase still acts; checked again
+  with `ml/check_phrases.py`, the unit tests and the command-box and study E2E.
+
+**Switching off from the command box (2026-12-21, owner's request).** The box
+could only switch adaptations on ("That is already on here."). Now an
+adaptation's name is a toggle: typed (or picked) while that adaptation is on in
+this tab, it switches it off, and the list shows it as "Focus mode (on): On
+here. Enter turns it off." Phrases that name an action and ask for it off
+("turn off focus mode", "ruler off", "close reader view", "stop reading",
+"focus mode band karo", "ruler hatao", "focus mode ra khamosh kon") are found
+by a small rule before the classifier (`turnOffCommand` in
+`src/features/commands/actions.ts`): an off word (English, Roman Urdu, Roman
+Farsi, both scripts) **and** an action's name, the longest name winning. A rule
+rather than new intents because "off" needs the name of the thing anyway, the
+classifier has no examples of it, and a rule is exact for the demo; "ads
+hatao" has no action name, so it still reaches the classifier as declutter.
+Switching off works like the popup's switch: off in this tab, removed from the
+saved adaptations (so every tab follows), and learned as an Undo if AdaptLens
+had just applied it.
+
+## Before the presentation: a demo story with a loaded history (2026-12-21)
+
+**Problem.** On a fresh install the bandit knows nothing, so on the dense
+article it tries whatever its random draw picks (often the reading ruler), and
+automatic mode needs weeks of keeps before it acts. Correct behaviour, but a
+12-minute demo can't show the interesting part.
+
+**Decision (owner: "don't change the main code").** Nothing in `src/` changes.
+Three console snippets in `demo/` write a reader's history into
+`chrome.storage.local`, the same counts the bandit would have learned by
+itself: 30 keeps against 0 undos for the adaptation the story needs, 0 against
+30 for the others, per context (`other/maybe`, `other/struggling`) and per
+request (`declutter`, `focus`). With Beta(31, 1) against Beta(1, 31) the
+Thompson draw picks the favourite essentially every time, so the story is
+deterministic while the real code path runs. Act 2 swaps the history and sets
+"Make changes for me". `after-demo.js` puts everything back.
+
+**Rehearsed, not hoped for.** `tests/demo/demo-story.spec.ts` (its own config,
+not part of `npm run test:e2e`) pastes the same files into the service worker
+and checks each moment: reader view suggested about 10 s after load (3 runs),
+"too cluttered" → focus mode (5 runs), "losing my place" → ruler (3 runs),
+OpenDyslexic applied by itself about 11 s into scrolling back (2 runs).
+
+**Honesty.** The script tells the audience the history was loaded and why;
+the behaviour on stage is the real behaviour for that history, and a live Undo
+is learned like any other.

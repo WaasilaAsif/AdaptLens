@@ -2,10 +2,278 @@
 
 AdaptLens is a Chrome Manifest V3 extension. Everything runs in the browser
 on the user's device: there is no server, no account and no network request
-from the extension. This document describes the system as it stands at the
-end of the baseline (M1–M7), plus migraine-friendly mode and M8 annotations.
+from the extension.
+
+- **Part A** answers the project questions: team, features and constraints,
+  tech stack, the pipeline, the kind of intelligence, accessibility and HCI,
+  ethics and privacy, how it evolves, and limitations.
+- **Part B** is the technical reference: runtime contexts, messages, storage,
+  "what happens when…", robustness, the file map and testing.
+
+The maths behind each model, and why it was chosen, is in `docs/decisions.md`
+(viva quick reference at the top).
 
 ---
+
+# Part A: the project
+
+## A1. Title and team
+
+**AdaptLens: an adaptive, explainable reading assistant for cognitive
+accessibility.** A browser extension that notices when a page is hard for
+*this* reader, adapts it, says why, and learns from what the reader keeps or
+undoes.
+
+Course: CS-337 HCI & Graphics, NUST SEECS.
+
+| Team member | Contribution |
+|---|---|
+| **Waasila Asif** (502395) | Project lead and owner of the brief: requirements, milestone plan and every design decision recorded as "owner's choice" in `docs/decisions.md` (placement, themes, privacy rules, scope of each feature); manual testing (the W column of `docs/testing.md`); Urdu training phrases for the command box; code review, merges and commits. |
+| **Farida Mohammadi** (543543) | Interventions work (branch `farida/interventions`); manual testing (the F column of `docs/testing.md`); Farsi training phrases for the command box. |
+| Both | The comparison and demo script (`docs/compare-present.md`), the planned user study (NASA-TLX, SUS, reading time, comprehension). |
+
+Claude Code was used as a coding assistant under the team's direction; every
+change was reviewed, tested and committed by the team. *(Adjust the rows
+above to match how you split the work before submitting.)*
+
+---
+
+## A2. Features and constraints
+
+### Features
+
+| Group | Feature | What it does |
+|---|---|---|
+| **Sense and predict** | Reading signals | 14 measurements every 5 s: scrolling back to re-read, time per 100 words, paragraph dwell, zoom changes, selections, tab switches, time hidden or idle, plus the page's text density, line length, readability (Flesch) and clutter. |
+| | Struggle prediction | Probability that the reader is struggling now, and how hard the page looks; smoothed into ok / maybe / struggling. |
+| | Hard-parts map | Scores every paragraph; thin marks at the right edge show where the page gets hard, with the reason; click to jump. |
+| **Adapt** (6 adaptations) | Reading profile | Clearer font (Atkinson Hyperlegible or OpenDyslexic), spacing, shorter lines, soft contrast; presets Comfortable / Spacious / Dyslexia-friendly. |
+| | Focus mode | Hides adverts, sidebars and pop-ups, pauses autoplay video, unsticks headers; optional timed session. |
+| | Reading ruler | Dims the page except a band that follows the mouse, keyboard focus or text cursor. |
+| | Low-vision mode | High contrast (white or yellow on black, or black on white) and browser zoom up to 250 % (the text re-wraps). |
+| | Migraine-friendly mode | Dim or soft colours, warm tint, dimmed images, all motion stopped. |
+| | Reader view | Just the article (Mozilla Readability) in a full-screen reader. |
+| **Explain and control** | Suggestion card / toast | Every change says what and why, with Undo and "Don't do this on sites like this". |
+| | Automation level | Only when I ask / Suggest changes / Make changes for me. |
+| | Pause per site, Restore this page (Alt+Shift+Z) | Leave a site completely alone; undo everything on a page at once. |
+| | Dashboard | What AdaptLens did and why, what it learned (reset, unblock), highlights, flags, study tasks, export all data, delete everything. |
+| **Help on demand** | Explain this | Select text → a WordNet definition at once, then Gemini Nano on the device explains it in context, at a depth it learns (Simple / Normal / Detailed). |
+| | Command box (Alt+Shift+K) | Requests in your own words, in English, Urdu or Farsi ("this is too cluttered", "text bara karo", "timer laga do"); switches adaptations off too ("focus mode band karo"); asks "Did you mean…?" when unsure. |
+| | Read aloud | Sentence by sentence with the sentence highlighted; on-device voices only; speed, pitch, voice remembered. |
+| **Reading tools** | Highlights and notes | Four colours, notes, kept across reloads, the page text never changed. |
+| | Flag a problem | Point at a barrier (low contrast, small text, missing alt text, keyboard, motion, layout) and save it per site. |
+| | Study sessions | A to-do list with a timer per task, focus mode on, a focus coach that nudges you back when attention drifts, "continue where you left off". |
+| **Personal** | Onboarding | Consent, permissions explained, optional reading needs (traits) that set the starting preferences, automation level. |
+| | Themes | AdaptLens's own UI in Ink & Teal, Reading Room or Ink Blue; light, dark or match system. |
+
+### Constraints (the rules the design had to follow)
+
+| Constraint | How it is met |
+|---|---|
+| **Privacy: nothing leaves the device** | No server, no analytics, no remote models or CDN files. AI runs on the device (Gemini Nano); voices are local only; fonts and the dictionary are bundled. |
+| **Least privilege** | Permissions `storage`, `activeTab`, `scripting`; content scripts on all sites only after consent. Every permission is explained in onboarding. No `tabs` or host permissions. |
+| **Never break the host page** | All injected UI lives in shadow roots (`<adaptlens-ui>`); page text is never removed or rewritten; changes are styles and `data-adaptlens-*` attributes; Undo is checked to restore the page HTML exactly on every build. |
+| **The user stays in charge** | Three automation levels; AdaptLens acts by itself only when the reader's own behaviour shows struggle *and* it has learned they keep that change; reader view is never applied automatically; pause, restore, undo, block. |
+| **Accessible itself** | WCAG 2.2 AA for AdaptLens's own UI: keyboard for everything, ARIA roles and live regions, contrast-checked colours, reduced motion respected. |
+| **Light on the page** | The loop runs every 5 s; page analysis is re-done at most every 30 s and backs off on huge pages; heavy parts (command box, Explain card) load only when first used. |
+| **Manifest V3** | The service worker can stop at any time, so all state is in `chrome.storage`; content scripts notice when the extension is reloaded and restore the page. |
+| **Hardware for on-device AI** | Gemini Nano needs Chrome 138+ and a capable laptop; without it, Explain still gives the definition. |
+
+---
+
+## A3. Tech stack, APIs and libraries
+
+| Layer | Used | For |
+|---|---|---|
+| Language | **TypeScript 7** (strict) | All extension code. |
+| UI | **React 19**, React DOM | Popup, dashboard, onboarding. On-page cards are plain DOM in shadow roots (no React on host pages). |
+| Build | **Vite 8** + **@crxjs/vite-plugin 3** | Bundles the MV3 extension; dynamic `import()` for lazy parts. |
+| Page extraction | **@mozilla/readability** | Reader view: finds the article; `isProbablyReaderable` declines non-articles. |
+| Fonts (bundled) | **@fontsource/atkinson-hyperlegible-next**, **@fontsource/opendyslexic** | AdaptLens's UI font and the reading-profile fonts. |
+| Dictionary (bundled) | **WordNet 3.1** (Princeton, licence in the dashboard's About) | 82,000 word definitions, one sorted file per letter, binary search. |
+| Chrome extension APIs | `chrome.storage.local` / `.session`, `chrome.runtime` messaging, `chrome.tabs` (`sendMessage`, `create`, `setZoom`, `getZoom`), `chrome.action` (badge), `chrome.commands` (Alt+Shift+E, Alt+Shift+K) | State, messages between parts, low-vision browser zoom, the toolbar badge, keyboard commands. |
+| On-device AI | **Chrome Prompt API** (`LanguageModel`, **Gemini Nano**) | "Explain more", run in the service worker, streamed to the page. |
+| Web platform APIs | **Shadow DOM**, **CSS Custom Highlight API** (`CSS.highlights`), **Web Speech API** (`speechSynthesis`), MutationObserver, IntersectionObserver, ResizeObserver, Page Visibility, `matchMedia` (dark mode, reduced motion), `caretRangeFromPoint`, FontFace, `requestIdleCallback`, Clipboard, `crypto.randomUUID` | Isolated UI; highlights and the read-aloud sentence without touching the DOM; speech; reacting to page changes and visibility; themes and motion. |
+| Machine learning (offline, Python) | **scikit-learn** (logistic regression, TF-IDF), **numpy** | `ml/train.py` (struggle classifier, page difficulty), `ml/train_intents.py` (command-box intent classifier), exported to JSON and re-implemented in TypeScript so the browser gives the same probabilities. |
+| Testing | **Vitest** + **jsdom** (365 unit tests), **Playwright** (91 end-to-end tests with the real extension in Chromium), an undo-exactness check and a real-site breakage check | Correctness, accessibility behaviour, "the page is restored exactly". |
+
+---
+
+## A4. Project pipeline
+
+### The runtime loop (every 5 seconds, in each tab)
+
+```
+  SENSE  ──▶  MODEL  ──▶  DECIDE  ──▶  ACT + EXPLAIN  ──▶  LEARN
+    ▲                                                        │
+    └────────────── kept / undone / blocked feed back ────────┘
+```
+
+| Stage | Module | Technique | Output |
+|---|---|---|---|
+| **1. Sense** | `content/sensing/` | DOM analysis and interaction events | 14 features, each scaled 0–1 |
+| **2. Model** | `classifier.ts`, `user-model.ts`, `site-category.ts` | Logistic regression → P(struggling) and page difficulty; exponential moving average (0.3) with hysteresis (0.15) → ok / maybe / struggling; site kind: news / docs / forum / other | The reader's state now, and the context |
+| **3. Decide (what)** | `bandit.ts` | Thompson sampling: draw from Beta(kept, undone) for each adaptation in this context (site kind × state), highest draw wins; cold-start pseudo-counts from the reader's stated needs | The adaptation most likely to help *this* person here |
+| **4. Decide (whether)** | `controller.ts` | benefit = P(struggling) × P(kept); suggest if benefit ≥ 0.35 + 0.4 × interruption cost, apply if ≥ 0.55 + 0.4 × cost; capped by the automation level; cooldowns and a per-page limit | wait / suggest / apply, with a reason |
+| **5. Act + explain** | `interventions/`, `ui/`, `explain.ts` | The adaptation is applied (styles in a shadow-safe way); a card or toast says what and why | A changed page the reader can undo |
+| **6. Learn** | `user-model.ts`, storage | Kept for 60 s → +1 kept; Undo / Not now → +1 undone; "Don't do this" → blocked for that kind of site | Updated counts, shared by every tab |
+
+Typed requests (Alt+Shift+K) join the same loop at step 3: the intent
+classifier turns the words into a request, the bandit picks among that
+request's adaptations (learned per request), the controller applies it (the
+user asked, so it doesn't wait), and Undo is learned the same way. The study
+coach (drift score → `decideNudge`) and Explain's depth (a bandit over
+Simple / Normal / Detailed) use the same "sense → decide → explain → learn"
+pattern.
+
+The full diagram with file names is in Part B, section 1.
+
+### The development pipeline
+
+```
+ requirements (README, owner's brief)
+   → milestone plan (M1–M8.5, features A–E)        docs/milestones.md
+   → design decision + maths written first          docs/decisions.md
+   → code (TypeScript strict, small functions)      src/
+   → unit tests (Vitest) + E2E (Playwright)          tests/
+   → manual test script, W/F checkboxes              docs/testing.md
+   → owner review → commit (by the team)
+   → demo script and comparison                      docs/compare-present.md
+```
+
+### The model-training pipeline
+
+```
+ Struggle classifier                         Command-box intents
+ labelling mode in the extension             phrases in ml/intents/intents.csv
+   → export JSON from the dashboard            (English, Urdu, Farsi; team + seed)
+   → python ml/train.py                       → python ml/train_intents.py
+   → ml/weights.json                          → ml/intents/model.json
+   → bundled at the next build                → bundled at the next build
+```
+
+Both are trained in Python and run in the browser with the same arithmetic
+(a unit test checks fixed phrases give the same probabilities). Commands for
+every scenario are in `docs/commands.md`.
+
+---
+
+## A5. What kind of intelligence, and how far it goes
+
+AdaptLens is **predictive and adaptive**. It is **not emotional**: it does not
+read faces, voices or sentiment. It infers *effort* from behaviour only.
+
+| Kind | Where | How far |
+|---|---|---|
+| **Predictive** | Struggle prediction (logistic regression over 14 signals); page difficulty; the hard-parts map predicts *where* reading will get hard before the reader gets there; the focus coach predicts drift; the command box predicts what a typed request means. | Real-time, on the device, every 5 s. Each prediction comes with its reason (the features that weighed most). The struggle weights are still a hand-set prior based on reading research until the pilot data is trained (limitation A9). |
+| **Adaptive** | The bandit learns, per person and per kind of site, which adaptation they keep; the controller chooses between waiting, suggesting and acting; Explain learns the depth each person prefers; the command box learns which adaptation answers "too cluttered" for this person; the coach learns whether nudges are welcome. | It adapts *what* it offers, *when* it interrupts and *how much* it does by itself, within a ceiling the user sets. Every Undo changes future behaviour. |
+| **Mixed-initiative** | Three automation levels; acting alone needs both evidence of struggle and a learned preference; reader view is only ever suggested. | The user can always see why, undo, block, pause or reset. |
+| **Generative (assistive)** | Gemini Nano explains selected text in context, labelled as AI-generated and possibly wrong. | Used only on request, never to change the page by itself. |
+
+In short: it predicts struggle, chooses an adaptation by learning from this
+person's own keeps and undos, decides how intrusive to be, and explains every
+step. It stops short of emotion sensing and of fully autonomous behaviour, on
+purpose.
+
+---
+
+## A6. Accessibility, inclusivity and HCI principles
+
+### Accessibility
+
+| How | Where |
+|---|---|
+| Everything works from the keyboard, with shortcuts that avoid Chrome's own (Alt+Shift+Z / A / K / E / H / R, Esc) | `cheat.md`; command box is an ARIA combobox; cards reachable with Alt+Shift+A |
+| Screen readers: correct roles (dialog, region, status, timer, toolbar, combobox), polite live regions, nothing steals focus unexpectedly | All on-page cards; the suggestion card never takes focus |
+| Contrast: every colour pair in every theme passes WCAG (≥ 4.5:1 text, ≥ 3:1 borders), checked by a unit test | `src/shared/theme.ts` |
+| Reduced motion respected; no flashing; migraine mode stops page motion | Cards, loaders, migraine mode |
+| Enough time (WCAG 2.2.1): cards pause their countdown while the mouse is over them or focus is inside | `autoHide` in `ui-kit.ts` |
+| Readable UI font (Atkinson Hyperlegible, designed for low vision) | Popup, dashboard, cards |
+
+### Inclusivity
+
+- Built for **different needs, not one**: dyslexia (reading profile, ruler),
+  ADHD and attention (focus mode, study coach), low vision (contrast, zoom),
+  light sensitivity and migraine, cognitive load (reader view, Explain).
+- **Languages**: the command box understands English, Urdu (Roman and script)
+  and Farsi (Roman and script).
+- **No account and no cost**; works offline; the AI part degrades gracefully
+  on laptops that can't run Gemini Nano.
+- Reading needs are optional and never required to use it.
+
+### HCI principles it applies
+
+| Principle | In AdaptLens |
+|---|---|
+| **Mixed-initiative interaction** (Horvitz) | Acts only when expected benefit outweighs interruption cost; the user sets the ceiling. |
+| **Visibility of system status** (Nielsen) | Badge, feature panel, "Last change by AdaptLens", the activity log. |
+| **User control and freedom** | Undo on every change, Restore this page, pause per site, block, reset. |
+| **Explainability / recognition over recall** | Every change says why in plain words; the command box lists actions; "Did you mean…?" instead of failing. |
+| **Error prevention and recovery** | Exact undo checked on every build; calm failure messages; fail-safe stops measuring on odd pages. |
+| **Consistency** | One look, one card style, the same "what + why + Undo" pattern everywhere. |
+| **Minimise interruption** | Suggestions don't take focus; never while the reader is typing; a playing video raises the bar; 2–5 min cooldowns; at most 3 per page. |
+| **Personalisation through learning** | Thompson-sampling bandit per person and per kind of site. |
+
+---
+
+## A7. Ethical and privacy concerns
+
+| Concern | Risk | What AdaptLens does | What remains |
+|---|---|---|---|
+| **Behavioural data** | Scrolling, dwell time and tab switches reveal how someone reads, and can hint at a disability. | Kept only on the device; never sent; activity log stores hostnames, not addresses; the user can view, export and delete everything. | Someone with access to the laptop's Chrome profile could read it. |
+| **Highlights and reading positions** | Highlights store the page address and the highlighted words. | Only on the device; reading positions store a hash of the address, not the address. | Highlights are a readable record of pages the user chose to mark. |
+| **Reading every page** | Content scripts run on all sites. | Only after consent, explained in onboarding; pause per site; no page text is stored by sensing. | Users must trust the extension's code; the `scripting` permission is declared but not used by any code today and should be removed (least privilege). |
+| **Labelling a person as "struggling"** | Stigma or a wrong label. | The word is never shown as a judgement of the person; it's a reason for a change ("you scrolled back several times"); the user can turn it off. | The classifier can be wrong; it isn't validated yet (user study pending). |
+| **Autonomy and manipulation** | A system that changes pages by itself can feel controlling. | Default is "Suggest"; acting alone needs learned consent-like evidence; every change has Undo and "Don't do this again". | Defaults shape behaviour; the thresholds are reasoned, not tested with users. |
+| **AI-generated explanations** | Wrong or biased explanations. | Labelled "AI-generated, may be wrong"; the dictionary definition is shown first; on-device, so nothing is sent. | Gemini Nano can still be wrong, and only works well in English. |
+| **Accessibility claims** | Overpromising (e.g. "fixes accessibility"). | Comparison presented as capabilities, not measured results; flagged problems are collected, not fixed. | Benefits must be shown in the user study. |
+| **Shared or managed computers** | Another person, or an administrator, sees the data. | Delete everything; export is explicit. | No passcode or encryption of local data. |
+
+---
+
+## A8. How the interface evolves as it learns
+
+| Over time | What changes | Mechanism |
+|---|---|---|
+| First visit | Offers based on the reader's stated needs and the page's difficulty only. | Cold-start priors from traits (`rules.ts`). |
+| After a few keeps and undos | Offers the adaptations this person keeps, on this kind of site, and stops offering ones they undo or block. | Beta(kept, undone) counts per (site kind × state). |
+| Once confident | On "Make changes for me", applies the favourite by itself when the reader is struggling, with a reason and Undo. | Controller: benefit ≥ 0.55 + cost. |
+| Per request | "Too cluttered" leads to focus mode or reader view, whichever this person keeps. | Per-intent bandit. |
+| Per site kind | Explain starts at the depth this person picks (Simple / Normal / Detailed). | Depth bandit. |
+| Study sessions | Fewer nudges for someone who says "Not now". | P(welcome) from Back to it / Not now. |
+| Command box | Phrases confirmed with "Did you mean…?" are stored as labelled examples. | Exported and added to training. |
+| Options | Remembers the font, preset, contrast and zoom the person chose and reuses them. | Remembered options. |
+
+**Next steps:** train the struggle classifier on the pilot data and then per
+person (fine-tune the weights from each user's own labels); learn thresholds
+and session lengths from the user study; more context than four site kinds
+(time of day, page language); optional end-to-end encrypted sync between the
+user's own devices (M13).
+
+---
+
+## A9. Limitations
+
+| Limitation | Why it matters |
+|---|---|
+| **The struggle classifier uses hand-set weights.** No pilot data has been trained yet (`ml/weights.json` says "hand-set prior"). | Predictions follow reading research, not measured data from our users. |
+| **No user study yet.** Reading speed, comprehension, NASA-TLX and SUS are planned, not measured. | Benefits are capabilities, not proven outcomes. |
+| **Controller thresholds are reasoned, not fitted.** | They may interrupt too much or too little for some people. |
+| **"Kept" means "not undone within 60 s".** | A noisy signal: a user may just not notice a change. |
+| **Coarse context**: 4 site kinds × 2 states. | The same person may want different help on different sites of one kind. |
+| **Command box accuracy about 64 %** on unseen phrases (476 phrases, 3 languages); the examiner test file is still empty. | It asks "Did you mean…?" often for new wordings; labelled Beta. |
+| **English-only readability and Explain.** Flesch scores, hard-parts scoring and Gemini Nano explanations are English-centred. | Urdu and Farsi pages are not scored well. |
+| **Gemini Nano hardware needs.** | "Explain more" doesn't work on weaker laptops. |
+| **Iframes are not adapted or annotated.** | Embedded content (some articles, comments) stays unchanged. |
+| **Some sites rewrite their own HTML** (e.g. Wikipedia when zoomed); migraine mode cannot stop GIFs. | Small visual differences on some sites. |
+| **Data is per device**; no sync. | Learning doesn't follow the user to another laptop. |
+| **Chrome only.** | Not Firefox or Safari. |
+
+---
+
+# Part B: technical reference
+
+The system as it stands after M1–M8.5 and features A–E.
 
 ## 1. The intelligence loop in one picture
 

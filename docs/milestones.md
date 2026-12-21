@@ -356,3 +356,26 @@ low (it then asks instead of acting).
 - New: `src/intelligence/drift.ts`, `decideNudge` in `controller.ts`, `src/features/study/`,
   `src/popup/StudyControl.tsx`, storage key `study`, flag `study`, message `OPEN_STUDY`.
 - Unit 363 (`study.test.ts`), E2E 3 new in `study.spec.ts`.
+
+## Before the presentation (2026-12-21)
+
+- Demo story mode, outside `src/` (the extension's code is unchanged): `demo/act-1.js`, `demo/act-2.js`,
+  `demo/after-demo.js` load a reader's history in the service worker console so the presentation's moments
+  happen on cue (reader view suggested on the dense article; dyslexia-friendly text applied by itself in act 2).
+  Rehearsed by `tests/demo/demo-story.spec.ts` (`playwright.demo.config.ts`, 7 passed). Script:
+  `docs/compare-present-dramatic.md`.
+- "set a timer" / "timer laga do" / "timer ra set kon" open Study sessions: `study` is a classifier intent
+  (`COMMAND_ACTIONS`); 118 seeded phrases (`author = seed`); data fixes (`Focus`, `ur `, empty row, 4 labels);
+  `train_intents.py` refuses unknown intent names; `ml/check_phrases.py` checks phrases before the demo.
+  Retrained: 436 phrases, held-out 0.65, 5-fold 0.63; then the team added 40 Farsi phrases and retrained
+  (476 phrases, held-out 0.64, 5-fold 0.65).
+- `docs/compare-present.md` rewritten for the demo: checklist, every feature as a scene (read aloud,
+  highlights/notes/flags, migraine, themes, Urdu/Farsi requests added), running order (12 min / 8 min), order
+  rules, "if this fails" for each scene. `docs/commands.md`: build, test and training commands.
+- `docs/architecture.md` Part A answers the report questions (team, features and constraints, tech stack, pipeline,
+  kind of intelligence, accessibility and HCI, ethics and privacy, how it evolves, limitations); Part B keeps the
+  technical reference.
+- Command box switches off too: an adaptation's name is a toggle (the list marks it "(on)"); "turn off …",
+  "… off", "close reader view", "stop reading", "… band karo", "… hatao", "… khamosh kon" (`turnOffCommand`).
+- Unit tests +3 (study phrases, off phrases); E2E +2 (`study.spec.ts`: typed timer requests; `commands.spec.ts`:
+  toggle and off phrases).

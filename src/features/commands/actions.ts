@@ -1,8 +1,7 @@
 // The actions the command box knows (feature C). Typing an action's exact name
 // runs it, so the box doubles as a command palette; free text goes to the
 // intent classifier (intelligence/intents.ts). Pure data, no DOM.
-import type { IntentName, InterventionId } from '../../shared/types';
-import type { CommandAction } from '../../intelligence/intents';
+import type { CommandAction, InterventionId } from '../../shared/types';
 import type { FlagId } from '../../shared/flags';
 
 export interface Command {
@@ -11,7 +10,7 @@ export interface Command {
   label: string;
   /** One line on what it does. */
   what: string;
-  /** The request it stands for; 'study' is only run by name (the classifier has no phrases for it yet). */
+  /** The request it stands for (typed phrases for it reach the same action through the classifier). */
   intent: CommandAction;
   /** For actions that are one adaptation: which one (the bandit is skipped). */
   adaptation?: InterventionId;
@@ -34,7 +33,7 @@ export const COMMANDS: readonly Command[] = [
 ];
 
 /** How a request is named in "Did you mean…?". */
-export const INTENT_TEXT: Record<IntentName, string> = {
+export const INTENT_TEXT: Record<CommandAction, string> = {
   declutter: 'Hide the clutter on this page',
   focus: 'Help me keep my place',
   'bigger-text': 'Bigger, clearer text',
@@ -45,9 +44,45 @@ export const INTENT_TEXT: Record<IntentName, string> = {
   explain: 'Explain the selected text',
   undo: 'Undo the last change',
   restore: 'Restore this page',
+  study: 'Start a study session with a timer',
 };
 
 const normalise = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Words that ask to switch something off: English, Roman Urdu ("band karo",
+ * "hatao"), Roman Farsi ("khamosh kon") and both scripts. Only used together
+ * with an action's name, so "ads hatao" still goes to the classifier.
+ */
+const OFF_WORD = /(^|[\s,.!?])(off|disable|deactivate|stop|close|exit|quit|remove|band|bund|khatam|hatao|hata|khamosh|خاموش|بند|ہٹاؤ|ہٹا)(?=$|[\s,.!?])/u;
+
+/** What people call each action when they want it off; the longest match wins ("reading ruler" over "reading"). */
+const OFF_NAMES: Record<string, readonly string[]> = {
+  'focus-mode': ['focus mode', 'focus'],
+  'reader-view': ['reader view', 'reader mode', 'reading view', 'reader'],
+  'reading-ruler': ['reading ruler', 'ruler'],
+  'reading-profile': ['reading profile', 'profile', 'dyslexia font'],
+  'low-vision': ['low-vision mode', 'low vision mode', 'low vision', 'low-vision', 'high contrast', 'high-contrast mode'],
+  migraine: ['migraine-friendly mode', 'migraine mode', 'migraine'],
+  'read-aloud': ['read aloud', 'reading aloud', 'reading', 'speaking', 'voice'],
+};
+
+/**
+ * "turn off focus mode", "ruler off", "focus mode band karo", "stop reading":
+ * the action named, to be switched off. Null when the text doesn't both name
+ * an action and ask for it off.
+ */
+export function turnOffCommand(text: string, available: readonly Command[] = COMMANDS): Command | null {
+  const typed = ` ${normalise(text).replace(/[,.!?]/g, ' ').replace(/\s+/g, ' ')} `;
+  if (!OFF_WORD.test(typed)) return null;
+  let best: { command: Command; length: number } | null = null;
+  for (const command of available) {
+    for (const name of OFF_NAMES[command.id] ?? []) {
+      if (typed.includes(` ${name} `) && (best === null || name.length > best.length)) best = { command, length: name.length };
+    }
+  }
+  return best?.command ?? null;
+}
 
 /** The action whose name was typed exactly (any case), if any. */
 export function exactCommand(text: string, available: readonly Command[] = COMMANDS): Command | null {

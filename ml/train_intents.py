@@ -47,6 +47,11 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_DATA = ROOT / "intents" / "intents.csv"
 DEFAULT_OUT = ROOT / "intents" / "model.json"
 DEFAULT_EXAMINER = ROOT / "intents" / "examiner.csv"
+# The same names as COMMAND_ACTIONS in src/shared/types.ts.
+KNOWN_INTENTS = {
+    "declutter", "focus", "bigger-text", "more-contrast", "easier-reading",
+    "too-bright", "read-aloud", "explain", "undo", "restore", "study",
+}
 FORMAT_VERSION = 1
 SEED = 7
 # Strong enough to fit ~150 short phrases, weak enough not to memorise them.
@@ -110,7 +115,17 @@ def load(path: Path) -> list[dict[str, str]]:
     missing = {"text", "intent", "language", "author"} - set(rows[0].keys())
     if missing:
         sys.exit(f"{path}: missing columns {sorted(missing)}")
-    rows = [row for row in rows if row["text"].strip() and row["intent"].strip()]
+    rows = [row for row in rows if (row["text"] or "").strip() and (row["intent"] or "").strip()]
+    # Hand-edited sheets pick up "Focus" or "ur " easily; each would become a
+    # new intent or language. Tidy them, and stop on a name the extension
+    # does not know (it would silently ignore that intent).
+    for row in rows:
+        row["text"] = row["text"].strip()
+        row["intent"] = row["intent"].strip().lower()
+        row["language"] = (row["language"] or "").strip().lower()
+    unknown = sorted({row["intent"] for row in rows} - KNOWN_INTENTS)
+    if unknown:
+        sys.exit(f"{path}: unknown intent names {unknown}; the extension knows {sorted(KNOWN_INTENTS)}")
     return rows
 
 

@@ -39,13 +39,13 @@ are ✅.
 |---|---|---|---|---|---|
 | Onboarding: consent, reading needs, automation level | automatic (opens on install); dashboard | ✅ | – | Setup only (before the talk) | – |
 | Popup: page status, "isn't running here" help, Reload tab | popup | ✅ | Browser pages (chrome://, Web Store) cannot be changed: the popup says so (by design). | Yes | – |
-| Reading profile (presets, font, spacing, soft contrast) | popup | ✅ 7–14 ms on all 5 samples, Undo exact | Text inside iframes is not changed. | Scenes 1, 5 | `reading-profile` |
+| Reading profile (presets, font, spacing, soft contrast) | popup | ✅ 7–14 ms on all 5 samples, Undo exact | Text inside iframes is not changed. | Scenes 1, 3 | `reading-profile` |
 | Focus mode (hide clutter, unstick headers) | popup | ✅ 7–23 ms, Undo exact | Iframes not touched. | Scene 3 | `focus-mode` |
 | Focus session timer (card, ends by itself in every tab) | popup (Timed session) | ✅ ended on time, removed from every tab, nothing left | Only 15/25/45 min in the release build (1 min is dev-build only), so it is too slow to show live. | No (mention only) | `focus-mode` |
-| Reading ruler | popup | ✅ 17–32 ms, Undo exact | – | Scene 4 | `reading-ruler` |
-| Low-vision mode (high contrast, browser zoom) | popup | ✅ 8–27 ms, Undo exact, zoom given back | Wikipedia rewrites its own HTML when zoomed (16 Dec real-site check ✗; the site's own reaction, not ours). | Scene 6 | `low-vision` |
-| Migraine-friendly mode | popup | ✅ 15–19 ms, Undo exact | GIF animations keep playing. | Optional | `migraine` |
-| Reader view | popup | ✅ 27–42 ms on articles | Declines pages that are not articles ("No article found on this page."): the sample index, the SPA sample and the text file (by design). Pages over 60 000 elements are declined (new guard). | Scene 8 | `reader-view` |
+| Reading ruler | popup | ✅ 17–32 ms, Undo exact | – | Scenes 3, 7 | `reading-ruler` |
+| Low-vision mode (high contrast, browser zoom) | popup | ✅ 8–27 ms, Undo exact, zoom given back | Wikipedia rewrites its own HTML when zoomed (16 Dec real-site check ✗; the site's own reaction, not ours). | Scene 3 | `low-vision` |
+| Migraine-friendly mode | popup | ✅ 15–19 ms, Undo exact | GIF animations keep playing. | Scene 3 | `migraine` |
+| Reader view | popup | ✅ 27–42 ms on articles | Declines pages that are not articles ("No article found on this page."): the sample index, the SPA sample and the text file (by design). Pages over 60 000 elements are declined (new guard). | Scenes 3, 11 | `reader-view` |
 | Adaptations follow you to every tab; per-tab reader view | automatic | ✅ (E2E) | – | Mention | – |
 | Single-page apps keep adaptations after re-rendering | automatic | ✅ (E2E, `spa.html`) | – | No | – |
 | Sensing and struggle prediction | automatic | ✅ (E2E: scroll-back picked up, 14 features) | – | Via the feature panel | – |
@@ -56,17 +56,17 @@ are ✅.
 | Popup: "Last change by AdaptLens" with Undo | popup | ✅ (E2E) | – | Scene 2 | – |
 | Automation level (3 levels) | popup, dashboard, onboarding | ✅ (E2E) | – | Scene 7 | – |
 | Pause on this site and the badge (count, accent colour, grey II) | popup | ✅ (E2E) | – | Scene 9 | – |
-| Highlights (selection toolbar, Alt+Shift+H) | toolbar / shortcut | ✅ (E2E + inventory) | Not inside iframes. | Optional | `highlights` |
-| Notes on highlights (note card, 4 colours, delete) | click a highlight | ✅ (E2E) | – | Optional | `highlights` |
-| Flag a problem (picker + form, keyboard too) | popup | ✅ (E2E) | – | Optional | `flag-problem` |
-| Read aloud (toolbar button, Alt+Shift+R, controls, speed, pitch, voice, Try voice) | toolbar / shortcut | ✅ real Windows voices (David, Mark, Zira) found; card after 122 ms | Needs at least one Windows voice installed; online "Google" voices are never used (by design). | Phase 4 adds a scene | `read-aloud` |
-| Read aloud inside reader view | reader view button | ✅ (E2E) | – | Phase 4 | `read-aloud` |
+| Highlights (selection toolbar, Alt+Shift+H) | toolbar / shortcut | ✅ (E2E + inventory) | Not inside iframes. | Scene 12 | `highlights` |
+| Notes on highlights (note card, 4 colours, delete) | click a highlight | ✅ (E2E) | – | Scene 12 | `highlights` |
+| Flag a problem (picker + form, keyboard too) | popup | ✅ (E2E) | – | Scene 12 | `flag-problem` |
+| Read aloud (toolbar button, Alt+Shift+R, controls, speed, pitch, voice, Try voice) | toolbar / shortcut | ✅ real Windows voices (David, Mark, Zira) found; card after 122 ms | Needs at least one Windows voice installed; online "Google" voices are never used (by design). | Scene 11 | `read-aloud` |
+| Read aloud inside reader view | reader view button | ✅ (E2E) | – | Scene 11 | `read-aloud` |
 | Labelling mode question | popup → Research tools | ✅ asked after 2 s of reading (test interval) | – | No (research tool) | `labelling` |
 | Dashboard: needs, level, learned, blocked, remembered, paused sites, activity, highlights, flags, labels, export, reset, delete everything | dashboard | ✅ opens in 81 ms (light) / 105 ms (dark), no errors | – | Scenes 2, 9 | – |
 | Hard-parts map (rail, jump, reason on hover, read, panel list) | automatic on pages with hard parts | ✅ new (feature A; 7 E2E tests; scoring 5–15 ms) | English-only scoring; on edge-to-edge text the marks cover a few pixels at the line ends. Restore hides it until reload. | Scene 1b | `hard-parts` |
 | Explain this (card, WordNet definition, Gemini Nano, depth, Read aloud, Copy, follow-up, Save as note) | toolbar Explain, Alt+Shift+E | ✅ new (feature B; 12 E2E tests with a stubbed model; real Gemini Nano on the owner's laptop: first word 0.25 s warm, ~10 s cold) | English only; cold start ~10 s (warm it up before the demo). | Scene 1c | `explain` |
-| Study sessions: to-do list with a timer per task, focus coach nudge naming the task, "Continue where you left off" | popup, Alt+Shift+K "Start studying" | ✅ new (feature E; 3 E2E tests: command box → task timer → drift nudge → back to it → done → next; popup, Not now, Stop keeps the task, export, Delete everything; resume after reload) | The coach only watches the tab the task was started in; leaving the tab to look something up counts as drifting. | Scene 1e | `study` |
-| Command box: requests in your own words, or an action's name; "Did you mean…?" | Alt+Shift+K (also `chrome://extensions/shortcuts`) | ✅ new (feature C; 7 E2E tests; opens in 63–97 ms the first time on a page, 4–8 ms after; request → toast 20–63 ms) | English only; the classifier is unsure about phrasings far from its 153 examples (it then asks instead of guessing). | Scene 1d | `commands` |
+| Study sessions: to-do list with a timer per task, focus coach nudge naming the task, "Continue where you left off" | popup, Alt+Shift+K "Start studying" or a request such as "set a timer" | ✅ new (feature E; 3 E2E tests: command box → task timer → drift nudge → back to it → done → next; popup, Not now, Stop keeps the task, export, Delete everything; resume after reload) | The coach only watches the tab the task was started in; leaving the tab to look something up counts as drifting. | Scene 1e | `study` |
+| Command box: requests in your own words, or an action's name; "Did you mean…?" | Alt+Shift+K (also `chrome://extensions/shortcuts`) | ✅ new (feature C; 7 E2E tests; opens in 63–97 ms the first time on a page, 4–8 ms after; request → toast 20–63 ms) | English, Urdu and Farsi (476 phrases, about 64 % on unseen phrases, Beta); "set a timer" and other study requests open Study sessions (22 Dec); the classifier is unsure about phrasings far from its 153 examples (it then asks instead of guessing). | Scene 1d | `commands` |
 | Early suggestion before a hard part | automatic ("Suggest changes") | ✅ new (E2E with a seeded history; a new user after ~35 s on the long guide) | Suggestion only, never automatic (by design). | Scene 1b (optional) | `hard-parts` + `suggestions` |
 | Restore this page (panic button) | popup, Alt+Shift+Z | ✅ new; checked after every E2E test | Clears the page's text selection as well (on purpose). | Yes, as the safety net | – (always on) |
 | Calm "Couldn't do that on this page." line | automatic, on any failure | ✅ new; unit-tested | Real failures are hard to cause by hand. | Hopefully not | – (always on) |
