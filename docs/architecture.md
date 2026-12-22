@@ -600,3 +600,65 @@ content/index.ts ── reportBadge (ui/badge.ts) ──▶ service worker ─�
 popup ◀── GET_INTERVENTIONS (incl. lastChange) ── content/index.ts
 dashboard ── resetLearning / exportAllData / clearAll / unblock / forget ──▶ storage ──▶ every tab
 ```
+
+---
+
+## 8. How to open the code and change something
+
+### Set up once
+
+```sh
+npm install            # dependencies (Node 20+)
+npm run dev            # Vite watch build → the dist/ folder updates as you edit
+```
+
+Load the extension once: Chrome → `chrome://extensions` → Developer mode on →
+**Load unpacked** → pick the `dist/` folder. While `npm run dev` runs, saving a
+file rebuilds `dist/`; click the extension's **reload** button on that page to
+pick up the change (and reload any open tab, so its content script restarts).
+
+### Find the file to change
+
+The file map (section 5) is the index. Common changes and where they live:
+
+| To change… | Open |
+|---|---|
+| What a signal measures, or add one | `content/sensing/` + `shared/feature-schema.ts` |
+| When AdaptLens suggests vs acts | `intelligence/controller.ts` |
+| Which adaptation is chosen | `intelligence/bandit.ts` |
+| A single adaptation's effect on the page | `content/interventions/<name>.ts` |
+| The "why" wording | `intelligence/explain.ts` |
+| A card, chip or toast's look/behaviour | `content/ui/` |
+| Popup, dashboard or onboarding (React) | `src/popup`, `src/dashboard`, `src/onboarding` |
+| A stored value's shape or default | `shared/storage.ts`, `shared/types.ts`, `shared/defaults.ts` |
+| Colours or themes | `shared/theme.ts`, then `node scripts/build-themes.mjs` |
+| A whole feature (A–F) | `src/features/<feature>/` + its flag in `shared/flags.ts` |
+
+The `intelligence/` files are pure functions (no DOM, no `chrome.*`), so they
+are the easiest to change and test in isolation.
+
+### After the change — verify, in this order
+
+```sh
+npm run typecheck      # strict TypeScript must pass
+npm test               # unit tests (add one for new pure logic)
+npm run build          # the extension actually builds
+npm run test:e2e       # the real extension in Chromium (if runtime behaviour changed)
+npm run check:undo     # if you touched any adaptation: the page must restore exactly
+```
+
+If you added or changed an adaptation, the undo-exactness check is not optional:
+every change is styles, `data-adaptlens-*` attributes and `<adaptlens-ui>`
+shadow hosts only, and Restore this page must put the page back exactly.
+
+### Keep the change small and reversible
+
+One logical change = one incremental patch under `patches/`
+(`node patches/mkpatch.mjs patches/<file>`), so it can be undone without git.
+A new feature gets its own flag in `src/shared/flags.ts` (`FEATURE_STATUS`,
+mirrored in `docs/demo-readiness.md`), its guards and timeouts, and must be
+cleared by Restore this page. Once it passes the checks above, copy `dist/` to
+`release/stable-<feature>/`.
+
+The reasoning and maths for a change go in `docs/decisions.md` (with a viva
+table row); this file and the other living docs are then brought into step.

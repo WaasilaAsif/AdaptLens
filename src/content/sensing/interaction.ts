@@ -72,11 +72,7 @@ export function scrollBackThreshold(viewportHeight: number): number {
   return Math.max(150, viewportHeight * 0.3);
 }
 
-/**
- * Feeds one scroll position. Returns true exactly once per upward movement that
- * travels back over already-seen content by more than the threshold. Small
- * jiggles are ignored, and scrolling down again starts a new episode.
- */
+
 export function updateScrollBack(state: ScrollBackState, y: number, viewportHeight: number): boolean {
   let detected = false;
   if (y > state.lastY) {
@@ -144,8 +140,6 @@ export function summariseInteraction(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Live tracking in the page.
 
 const events: InteractionEvent[] = [];
 const samples: ActivitySample[] = [];
